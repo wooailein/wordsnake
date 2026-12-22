@@ -1,0 +1,2341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<title>单词贪吃蛇 · 小学版 v6</title>
+<style>
+  :root{
+    --bg1:#eef7f0; --bg2:#f7fbf8; --card:#ffffff; --ink:#1f3b2c; --muted:#6b8577;
+    --green:#07c160; --green-dark:#059a4c; --green-soft:#e8f8ee;
+    --line:#dce9df; --blue:#378add; --amber:#f0a020; --red:#e24b4a;
+    --board:360px; --r:18px;
+    --theme-rgb:7,193,96;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%}
+  html,body{height:100%}
+  body{
+    margin:0; min-height:100vh; min-height:100dvh;
+    padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+            calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+    background:linear-gradient(165deg,var(--bg1) 0%,var(--bg2) 58%,#eaf4ee 100%);
+    color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    -webkit-user-select:none; user-select:none;
+    touch-action:manipulation;
+    display:flex; justify-content:center; align-items:flex-start;
+  }
+  .app{width:100%; max-width:1060px}
+
+  /* ---------- 顶栏 ---------- */
+  .topbar{display:flex; align-items:center; gap:10px; margin-bottom:10px}
+  .lvbox{flex:1 1 auto; min-width:0}
+  .lvname{font-size:17px; font-weight:800; color:var(--green-dark); line-height:1.25;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .lvprog{font-size:12px; color:var(--muted); margin-top:3px}
+  .pausebtn{
+    flex:0 0 auto; height:54px; min-width:122px; padding:0 20px; border:none; border-radius:27px;
+    background:var(--green); color:#fff; font-size:17px; font-weight:800; letter-spacing:1px;
+    font-family:inherit; box-shadow:0 8px 20px rgba(7,193,96,.34);
+    transition:transform .12s, background .2s; touch-action:manipulation;
+  }
+  .pausebtn:active{transform:scale(.955)}
+  .pausebtn.paused{background:var(--amber); box-shadow:0 8px 20px rgba(240,160,32,.34)}
+
+  /* ---------- 卡片 ---------- */
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--r);
+    box-shadow:0 10px 28px rgba(31,59,44,.07); padding:13px 15px}
+
+  .colA{display:none}
+
+  /* ---------- 舞台：竖屏单列 / 横屏两栏 ---------- */
+  .stage{display:flex; flex-direction:column; gap:10px; align-items:center}
+  .stage > .prompt, .stage > .row2, .stage > .tools, .stage > .status,
+  .stage > .boardwrap{width:100%; max-width:var(--board)}
+  .prompt{width:100%}
+  /* 竖屏时「统计 + 方向键」并排，省下一整行的高度给棋盘 */
+  .row2{display:flex; align-items:center; gap:10px; width:100%; max-width:var(--board)}
+  .row2 .stats{flex:1 1 auto; min-width:0; max-width:none}
+  .row2 .pad{flex:0 0 auto; width:min(240px, 46%); max-width:none; margin:0}
+
+  /* ---------- 题目 ---------- */
+  .prompt .label{font-size:11px; color:#997222; letter-spacing:1.5px; font-weight:700}
+  .prompt .meaning{font-size:20px; font-weight:800; margin-top:3px; min-height:27px; line-height:1.3}
+  .slots{display:flex; gap:6px; flex-wrap:wrap; margin-top:9px}
+  .slot{width:30px; height:34px; border-radius:7px; border:1px solid var(--line); background:#fff;
+    display:flex; align-items:center; justify-content:center;
+    font-size:15px; font-weight:800; color:var(--ink)}
+  .slot.done{background:#d9f5e4; border-color:#8fdcb2; color:var(--green-dark)}
+  .slot.next{background:#e6f1fb; border-color:#85b7eb; color:var(--blue)}
+  .slot.hidden{background:#f4f6f4; color:#c8d2ca}
+  @keyframes slotPulse{
+    0%{transform:scale(1.55); box-shadow:0 0 0 7px rgba(var(--theme-rgb),.38)}
+    100%{transform:scale(1); box-shadow:0 0 0 0 rgba(var(--theme-rgb),0)}
+  }
+  .slot.pulse{animation:slotPulse .5s cubic-bezier(.3,1.5,.6,1)}
+
+  /* ---------- 棋盘 ---------- */
+  .boardwrap{
+    position:relative; width:var(--board); height:var(--board);
+    border-radius:var(--r); overflow:hidden; background:#f6faf7;
+    box-shadow:0 10px 28px rgba(31,59,44,.08), inset 0 0 0 1px var(--line);
+    touch-action:none;
+  }
+  canvas{display:block; width:100%; height:100%}
+
+  /* ---------- 遮罩 ---------- */
+  .layer{
+    position:absolute; inset:0; z-index:3; display:none;
+    flex-direction:column; align-items:center; justify-content:center; gap:8px;
+    padding:18px; text-align:center;
+    background:rgba(247,251,248,.95);
+    -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+    touch-action:none;
+  }
+  .layer.show{display:flex}
+  .wc-label{font-size:12px; color:var(--muted); letter-spacing:2px}
+  .wc-word{font-size:clamp(28px,9vmin,42px); font-weight:900; color:var(--green-dark); letter-spacing:3px; line-height:1.15}
+  .wc-mean{font-size:clamp(16px,5vmin,21px); color:var(--ink); font-weight:700}
+  .wc-row{display:flex; gap:10px; margin-top:10px; flex-wrap:wrap; justify-content:center}
+  .wc-flash{margin-top:12px; display:none}
+  .wc-flash-bar{height:8px; border-radius:4px; background:var(--green); width:100%}
+  .wc-flash-text{margin-top:6px; font-size:13px; color:#997222; font-weight:700}
+  .sh-big{font-size:clamp(21px,6.4vmin,29px); font-weight:900; color:var(--green-dark); line-height:1.25}
+  .sh-small{font-size:14px; color:var(--muted); white-space:pre-line; line-height:1.75}
+
+  /* ---------- 过关/升级弹窗：轻量光效 + 放大动效 ---------- */
+  @keyframes popText{
+    0%{transform:scale(.55); opacity:0}
+    55%{transform:scale(1.12); opacity:1}
+    100%{transform:scale(1); opacity:1}
+  }
+  @keyframes glowPulse{
+    0%{text-shadow:0 0 0 rgba(var(--theme-rgb),0)}
+    45%{text-shadow:0 0 22px rgba(var(--theme-rgb),.65)}
+    100%{text-shadow:0 0 0 rgba(var(--theme-rgb),0)}
+  }
+  .sh-big.pop{animation:popText .5s cubic-bezier(.34,1.56,.64,1), glowPulse 1.1s ease-out}
+
+  /* ---------- 暂停：只做半透明蒙版，底下的棋盘/进度要能看清，不能像"结束画面" ---------- */
+  #pausecard{
+    background:rgba(20,40,30,.30);
+    -webkit-backdrop-filter:blur(1.5px); backdrop-filter:blur(1.5px);
+  }
+  .pausecard-card{
+    background:#ffffff; border-radius:20px; padding:20px 22px;
+    box-shadow:0 16px 36px rgba(0,0,0,.26);
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    max-width:90%;
+  }
+  #pausecard .wc-label{color:#997222}
+  /* wordcard / sheet 仍维持原来近乎不透明的"专注"遮罩：这两个是要孩子专心看新单词/看结算，
+     跟暂停的"瞥一眼棋盘"是两种场景，不能共用同一套透明度 */
+
+  /* ---------- 按钮 ---------- */
+  button{font-family:inherit; cursor:pointer}
+  .btn{min-height:50px; padding:0 22px; border-radius:15px; border:1px solid var(--line);
+    background:#fff; color:var(--ink); font-size:16px; font-weight:800;
+    transition:transform .12s, background .18s, border-color .18s; touch-action:manipulation}
+  .btn:active{transform:scale(.965)}
+  .btn.primary{background:var(--green); border-color:var(--green); color:#fff;
+    box-shadow:0 6px 16px rgba(7,193,96,.28)}
+  .btn.primary:active{background:var(--green-dark)}
+  .btn.ghost{background:#fff; color:var(--green-dark); border-color:#bfe6cf}
+  .btn:disabled{opacity:.45}
+
+  /* ---------- 统计 ---------- */
+  .stats{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
+  .stat{background:#f4faf6; border:1px solid var(--line); border-radius:12px; padding:8px 6px; text-align:center}
+  .stat b{display:block; font-size:20px; line-height:1.2; color:var(--green-dark); font-weight:800}
+  .stat span{font-size:11px; color:var(--muted)}
+
+  /* ---------- 方向键 ---------- */
+  .pad{display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(2,1fr);
+    gap:8px; width:100%; max-width:320px; margin:0 auto; touch-action:none}
+  .pad button{height:60px; border-radius:18px; border:1px solid var(--line); background:#fff;
+    color:var(--green-dark); font-size:24px; line-height:1; display:flex;
+    align-items:center; justify-content:center; transition:background .12s, transform .1s}
+  .pad button:active{background:var(--green-soft); border-color:var(--green); transform:scale(.96)}
+  .pad .up{grid-column:2; grid-row:1}
+  .pad .left{grid-column:1; grid-row:2}
+  .pad .down{grid-column:2; grid-row:2}
+  .pad .right{grid-column:3; grid-row:2}
+
+  /* ---------- 工具 ---------- */
+  .tools{display:grid; grid-template-columns:repeat(2,1fr); gap:8px}
+  .tools button{min-height:48px; border-radius:13px; border:1px solid var(--line); background:#fff;
+    color:var(--ink); font-size:14px; font-weight:800}
+  .tools button:active{background:var(--green-soft); border-color:var(--green)}
+  .tools button:disabled{opacity:.45}
+  .status{font-size:12px; color:var(--muted); min-height:17px; text-align:center; line-height:1.5}
+
+  /* ---------- 横屏（iPad 横放 / 大屏）：两栏，棋盘吃满高度 ---------- */
+  .prompt{grid-area:prompt}
+  .boardwrap{grid-area:board}
+  .stats{grid-area:stats}
+  .pad{grid-area:pad}
+  .tools{grid-area:tools}
+  .status{grid-area:status}
+  body.wide .stage{
+    display:grid; gap:12px 18px; justify-content:center; align-items:start;
+    grid-template-columns:var(--board) minmax(260px, 360px);
+    grid-template-rows:repeat(5, auto);
+    align-content:start;
+    grid-template-areas:
+      "board prompt"
+      "board stats"
+      "board pad"
+      "board tools"
+      "board status";
+  }
+  body.wide .stage > *{width:100%; max-width:none}
+  body.wide .row2{display:contents}
+  body.wide .stats{grid-area:stats; max-width:none}
+  body.wide .pad{grid-area:pad; width:100%; max-width:none; margin:0}
+  body.wide .boardwrap{width:var(--board); height:var(--board)}
+  body.wide .pad button{height:66px; font-size:26px}
+  body.wide .tools button{min-height:52px; font-size:15px}
+  body.wide .prompt .meaning{font-size:22px}
+  body.wide .slot{width:34px; height:38px; font-size:17px}
+
+  /* 平板竖屏：四个工具排一行，把省下的高度让给棋盘 */
+  @media (min-width:600px){
+    body:not(.wide) .tools{grid-template-columns:repeat(2,1fr)}
+    body:not(.wide) .tools button{font-size:13px; padding:0 4px}
+  }
+
+  /* 小屏手机：整体收紧 */
+  @media (max-width:520px){
+    .stage{gap:8px}
+    .prompt{padding:10px 12px}
+    .prompt .meaning{font-size:18px; min-height:24px}
+    .slot{width:26px; height:30px; font-size:13px}
+    .row2{gap:8px}
+    .pad button{height:50px; font-size:21px}
+    .tools button{min-height:44px; font-size:13px}
+    .stats{gap:6px}
+    .stat{padding:6px 4px}
+    .stat b{font-size:18px}
+  }
+
+  /* v6: 极端短高时收紧控件高度，给棋盘留位置（layout() 在 vh<520 时加 .short） */
+  body.short .pad button{height:44px}
+  body.short .tools button{min-height:40px}
+  body.short .prompt .meaning{font-size:16px; min-height:22px}
+  body.short .stat b{font-size:16px}
+  body.short .pausebtn{height:46px}
+  /* v6: 按钮按压反馈（:active 已有缩放，这里再加一层亮边；震动见 JS buzz()） */
+  .btn.pressed,.tools button.pressed,.pad button.pressed{filter:brightness(1.06)}
+  /* v6: 设置 / 成就 层内样式 */
+  .setrow{display:flex; align-items:center; justify-content:space-between; gap:10px;
+    width:100%; max-width:340px; padding:8px 2px; border-bottom:1px solid var(--line); font-size:15px; font-weight:700}
+  .setrow small{display:block; font-size:11px; color:var(--muted); font-weight:400; margin-top:2px}
+  .setrow .btn{min-height:40px; padding:0 14px; font-size:14px}
+  .achtab{display:flex; gap:8px; flex-wrap:wrap; justify-content:center}
+  .achtab button{min-height:40px; padding:0 16px; border-radius:20px; border:1px solid var(--line);
+    background:#fff; font-size:14px; font-weight:800; color:var(--green-dark)}
+  .achtab button.on{background:var(--green); color:#fff; border-color:var(--green)}
+  .achbody{width:100%; max-width:360px; max-height:46vh; overflow:auto; text-align:left; font-size:14px; line-height:1.7}
+  .achbody .card2{border:1px solid var(--line); border-radius:12px; padding:8px 10px; margin:6px 0; background:#f8fbf9}
+  .achbody .card2 b{color:var(--green-dark)}
+  .achbody .locked{opacity:.55}
+  .achbody .wordchip{display:inline-block; border:1px solid var(--line); border-radius:10px;
+    padding:4px 9px; margin:3px; background:#fff; font-weight:800; cursor:pointer}
+  .achbody .wordchip small{color:var(--muted); font-weight:400}
+  #wordTimer{font-size:12px; color:#b3541e; font-weight:800; min-height:16px}
+
+  @media (max-width:400px){
+    .lvname{font-size:15px}
+    .pausebtn{min-width:104px; height:50px; font-size:15px; padding:0 16px}
+    .prompt .meaning{font-size:18px}
+    .pad button{height:54px}
+  }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="lvbox">
+      <div class="lvname" id="lvName">Lv.1 启蒙新星</div>
+      <div class="lvprog" id="lvProg">本关 0 / 4 词</div>
+    </div>
+    <button class="pausebtn" id="achBtn" style="min-width:96px; background:#8a63d2; box-shadow:0 8px 20px rgba(138,99,210,.34)">🏅 成就</button>
+    <button class="pausebtn" id="pauseBtn">⏸ 暂停</button>
+  </div>
+
+  <div class="stage">
+    <div class="card prompt">
+      <div class="label">当前题目 · 吃出这个单词</div>
+      <div class="meaning" id="meaning">准备好就开始</div>
+      <div id="wordTimer"></div>
+      <div class="slots" id="slots"></div>
+    </div>
+
+    <div class="boardwrap" id="boardwrap">
+      <canvas id="game"></canvas>
+
+      <div class="layer" id="wordcard">
+        <div class="wc-label">先听一遍 · 记住拼写和意思</div>
+        <div class="wc-word" id="wcWord">APPLE</div>
+        <div class="wc-mean" id="wcMean">苹果</div>
+        <div class="wc-flash" id="wcFlash"><div class="wc-flash-bar" id="wcFlashBar"></div><div class="wc-flash-text" id="wcFlashText"></div></div>
+        <div class="wc-row">
+          <button class="btn ghost" id="wcSpeak">🔊 再听一遍</button>
+          <button class="btn primary" id="wcGo">开始 ▶</button>
+        </div>
+      </div>
+
+      <div class="layer" id="pausecard">
+        <div class="pausecard-card">
+          <div class="wc-label">已暂停 · 慢慢记这个单词</div>
+          <div class="wc-word" id="pcWord">APPLE</div>
+          <div class="wc-mean" id="pcMean">苹果</div>
+          <div class="wc-row">
+            <button class="btn ghost" id="pcSpeak">🔊 再听一遍</button>
+            <button class="btn primary" id="pcGo">继续 ▶</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="layer" id="settingsLayer">
+        <div class="pausecard-card" style="max-width:94%">
+          <div class="wc-label">设置</div>
+          <div class="setrow"><span>音效<small>答对 / 答错 / 点击等合成音</small></span><button class="btn ghost" id="setSfx">开</button></div>
+          <div class="setrow"><span>朗读<small>新词卡片与图鉴发音</small></span><button class="btn ghost" id="setSpeak">开</button></div>
+          <div class="setrow"><span>朗读语速<small>慢 0.65 / 标准 0.78 / 快 0.95</small></span><button class="btn ghost" id="setRate">标准 0.78</button></div>
+          <div class="setrow"><span>背景音乐<small>低音量循环，默认关；暂停 / 切后台时停</small></span><button class="btn ghost" id="setBgm">关</button></div>
+          <div class="setrow"><span>游戏模式<small>普通 / 零压力 / 限时挑战 / 无限挑战</small></span><button class="btn ghost" id="setMode">普通</button></div>
+          <div class="setrow"><span>按钮震动<small>仅支持的设备生效；iPad Safari 无此功能，不承诺有震动</small></span><button class="btn ghost" id="setBuzz">开</button></div>
+          <div class="wc-row"><button class="btn primary" id="settingsClose">完成</button></div>
+        </div>
+      </div>
+
+      <div class="layer" id="achLayer">
+        <div class="pausecard-card" style="max-width:94%">
+          <div class="wc-label">我的成就</div>
+          <div class="achtab">
+            <button id="tabBook" class="on">单词图鉴</button>
+            <button id="tabBadge">徽章</button>
+            <button id="tabParent">家长统计</button>
+          </div>
+          <div class="achbody" id="achContent"></div>
+          <div class="wc-row"><button class="btn primary" id="achClose">关闭</button></div>
+        </div>
+      </div>
+
+      <div class="layer" id="sheet">
+        <div class="sh-big" id="sheetBig">单词贪吃蛇</div>
+        <div class="sh-small" id="sheetSmall"></div>
+        <div class="wc-row" id="sheetRow">
+          <button class="btn primary" id="sheetBtnA">开始 ▶</button>
+          <button class="btn ghost" id="sheetBtnB">再来一局</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="row2">
+      <div class="stats">
+        <div class="stat"><b id="score">0</b><span>分数</span></div>
+        <div class="stat"><b id="lives">3</b><span>生命</span></div>
+        <div class="stat"><b id="combo">0</b><span>连击</span></div>
+      </div>
+
+      <div class="pad">
+        <button class="up" data-dir="up">↑</button>
+        <button class="left" data-dir="left">←</button>
+        <button class="down" data-dir="down">↓</button>
+        <button class="right" data-dir="right">→</button>
+      </div>
+    </div>
+
+    <div class="tools">
+      <button id="settingsBtn">⚙ 设置</button>
+      <button id="speedBtn">速度 慢</button>
+    </div>
+
+    <div class="status" id="status">在棋盘上滑动，或点下面的方向按钮</div>
+  </div>
+</div>
+<script>
+(function(){
+  /* v6.1: 提示功能已取消 —— 无提示按钮、无提示次数（始终为 0）、升级不加提示，星级不再因提示扣分（hintsUsedInLevel 恒为 0）。关卡内字母格按关卡 hint 档（full/first/blank）显示字母的口径未动。 */
+  /* v6.3: 游戏中不再显示字母格（不给拼写提示），只留中文意思当题目 +已吃几个字母的个数；关卡 hint 档一并删除。 */
+  /* v6.4: 字母格回来，但只显示已吃到的字母（没吃的只显示“_”，不提前透露）；吃错 = 死亡：本词进度清零、已吃字母放回棋盘、扣一条命、从第一个字母重新吃。 */
+  /* v6.5: 新增无限挑战模式：初始 5 条命（上限 5，每 5 词 +1）；词卡闪现后自动开始；棋盘随蛇身扩格（上限 24×24）；蛇身按完成词数长、每 10 词瘦身；吃错扣命直接换词；命用完出本局结算。 */
+  /* v6.5.1: 修 8 处逻辑漏洞（最高连对恒为 2、结束不清档、切模式串档、去重表不存盘、吃错不存盘、lives 的 0 被当 falsy、24×24 小屏不可点、扩格多画一次）；并加手滑保护：本局前 3 次吃错只换词、不扣命不扣分（蛇身照旧截短）。 */
+  /* v6.5.2: 界面瘦身（去掉重复的成就按钮、去掉压在方向键下方的「重新开始」、清掉隐藏的旧音效按钮）；修音效完全不出声（audioCtx 未声明，每次 playSfx 都抛 ReferenceError 被 catch 吞掉）；合成音音量 .05 -> .10。 */
+  /* v6.5.3: 修「吃了单词蛇身不增长」——wordComplete 加的那格被 nextWord 里的 resetSnake 抹掉了；改为四种模式完成一词都 +1 格，并用 keepSnake 让长度跨词保留。 */
+  /* v6.2: 吃错提示改成目标字母闪动 1.2 秒，不再画箭头（setFlash 取代 setGuide）。 */
+  var GRID=10, boardPx=360, CELL=44, wide=false;
+  var canvas=document.getElementById('game');
+  var ctx=canvas&&canvas.getContext?canvas.getContext('2d'):null;
+  function $(id){return document.getElementById(id)}
+  function clamp(v,a,b){return v<a?a:(v>b?b:v)}
+
+  /* ---------- 自适应布局：横屏两栏 / 竖屏单栏 ---------- */
+  function layout(){
+    var vw=window.innerWidth||document.documentElement.clientWidth||360;
+    var vh=window.innerHeight||document.documentElement.clientHeight||640;
+    wide = (vw>=880 && vw>=vh*1.10) || (vw>=640 && vh<=560);
+    var b;
+    if(wide)         b=Math.min(vw-330, vh-84, 640);
+    else if(vw>=640) b=Math.min(vw-34, vh-436, 620);
+    else             b=Math.min(vw-30, vh-436, 460);
+    b=Math.max(200, Math.floor(b));
+    /* v6: 极端短高钳制。vh<520 时加 .short 收紧控件；vh<=400 的竖屏
+       即使收紧也放不下 200px 棋盘+全部控件，会出现竖向滚动，见 v6 说明
+       “已知局限”。横屏 wide 分支不受此限（vh-84 已够用）。 */
+    document.body.classList.toggle('short', vh<520);
+    boardPx=b;
+    var dpr=Math.min(2, window.devicePixelRatio||1);
+    CELL=clamp(Math.round(b*dpr/GRID), 32, 96);
+    canvas.width=GRID*CELL; canvas.height=GRID*CELL;
+    document.documentElement.style.setProperty('--board', b+'px');
+    document.body.classList.toggle('wide', wide);
+  }
+  function cellFont(ratio){return Math.round(CELL*ratio)}
+
+  var WORDS={
+    stationery:[['pen','钢笔'],['pencil','铅笔'],['book','书'],['ruler','尺子'],['eraser','橡皮'],['crayon','蜡笔'],['bag','书包'],['box','盒子'],['desk','课桌'],['chair','椅子'],['board','黑板'],['chalk','粉笔'],['paper','纸'],['notebook','笔记本'],['schoolbag','书包']],
+    colors:[['red','红色'],['blue','蓝色'],['green','绿色'],['yellow','黄色'],['black','黑色'],['white','白色'],['orange','橙色'],['brown','棕色'],['pink','粉色'],['purple','紫色'],['gray','灰色'],['gold','金色']],
+    animals:[['cat','猫'],['dog','狗'],['panda','熊猫'],['lion','狮子'],['tiger','老虎'],['bear','熊'],['deer','鹿'],['duck','鸭子'],['bird','鸟'],['fish','鱼'],['frog','青蛙'],['goat','山羊'],['horse','马'],['mouse','老鼠'],['seal','海豹'],['wolf','狼'],['zebra','斑马'],['monkey','猴子'],['snake','蛇'],['whale','鲸鱼'],['rabbit','兔子'],['chick','小鸡'],['hen','母鸡'],['sheep','绵羊'],['pig','猪'],['cow','奶牛'],['elephant','大象'],['giraffe','长颈鹿']],
+    food:[['cake','蛋糕'],['bread','面包'],['milk','牛奶'],['rice','米饭'],['egg','鸡蛋'],['apple','苹果'],['banana','香蕉'],['pear','梨'],['grape','葡萄'],['orange','橙子'],['watermelon','西瓜'],['strawberry','草莓'],['beef','牛肉'],['pork','猪肉'],['soup','汤'],['salad','沙拉'],['juice','果汁'],['water','水'],['tea','茶'],['noodle','面条'],['candy','糖果'],['chocolate','巧克力'],['dumpling','饺子'],['hamburger','汉堡包'],['tofu','豆腐'],['corn','玉米']],
+    body:[['head','头'],['face','脸'],['nose','鼻子'],['mouth','嘴'],['eye','眼睛'],['ear','耳朵'],['arm','胳膊'],['hand','手'],['finger','手指'],['leg','腿'],['foot','脚'],['body','身体'],['hair','头发'],['tooth','牙齿'],['neck','脖子'],['knee','膝盖'],['shoulder','肩膀'],['elbow','肘部']],
+    family:[['father','父亲'],['mother','母亲'],['dad','爸爸'],['mom','妈妈'],['brother','兄弟'],['sister','姐妹'],['grandfather','祖父'],['grandmother','祖母'],['uncle','叔叔'],['aunt','阿姨'],['cousin','表兄弟姐妹'],['son','儿子'],['daughter','女儿'],['baby','婴儿'],['friend','朋友'],['teacher','老师'],['student','学生'],['boy','男孩'],['girl','女孩'],['man','男人'],['woman','女人']],
+    numbers:[['one','一'],['two','二'],['three','三'],['four','四'],['five','五'],['six','六'],['seven','七'],['eight','八'],['nine','九'],['ten','十'],['eleven','十一'],['twelve','十二'],['twenty','二十'],['thirty','三十'],['hundred','百']],
+    weather:[['sunny','晴朗的'],['rainy','下雨的'],['cloudy','多云的'],['snowy','下雪的'],['windy','有风的'],['warm','暖和的'],['cool','凉爽的'],['cold','寒冷的'],['hot','炎热的'],['weather','天气'],['rain','雨'],['snow','雪'],['wind','风'],['cloud','云'],['storm','暴风雨']],
+    seasons:[['spring','春天'],['summer','夏天'],['autumn','秋天'],['winter','冬天'],['season','季节'],['flower','花'],['grass','草'],['tree','树'],['leaf','叶子'],['seed','种子']],
+    school:[['classroom','教室'],['library','图书馆'],['playground','操场'],['canteen','食堂'],['gym','体育馆'],['office','办公室'],['blackboard','黑板'],['window','窗户'],['door','门'],['floor','地板'],['wall','墙'],['lesson','课'],['class','班级'],['homework','作业'],['test','测验'],['subject','科目'],['math','数学'],['science','科学'],['music','音乐'],['art','美术']],
+    sports:[['run','跑'],['jump','跳'],['swim','游泳'],['play','玩'],['ball','球'],['football','足球'],['basketball','篮球'],['tennis','网球'],['baseball','棒球'],['skip','跳绳'],['race','比赛'],['win','赢'],['lose','输'],['team','队伍'],['coach','教练'],['sport','运动'],['exercise','锻炼']],
+    clothes:[['hat','帽子'],['cap','帽子'],['shirt','衬衫'],['coat','外套'],['jacket','夹克'],['sweater','毛衣'],['dress','连衣裙'],['skirt','裙子'],['pants','裤子'],['shorts','短裤'],['socks','袜子'],['shoes','鞋'],['boots','靴子'],['gloves','手套'],['scarf','围巾'],['uniform','校服']],
+    time:[['morning','早晨'],['afternoon','下午'],['evening','晚上'],['night','夜晚'],['today','今天'],['tomorrow','明天'],['yesterday','昨天'],['week','周'],['month','月'],['year','年'],['monday','星期一'],['tuesday','星期二'],['wednesday','星期三'],['thursday','星期四'],['friday','星期五'],['saturday','星期六'],['sunday','星期日'],['weekend','周末'],['january','一月'],['february','二月'],['march','三月'],['april','四月'],['may','五月'],['june','六月'],['july','七月'],['august','八月'],['september','九月'],['october','十月'],['november','十一月'],['december','十二月'],['birthday','生日'],['holiday','假日']],
+    travel:[['bus','公共汽车'],['car','小汽车'],['train','火车'],['plane','飞机'],['ship','轮船'],['bike','自行车'],['subway','地铁'],['taxi','出租车'],['road','路'],['street','街道'],['station','车站'],['airport','机场'],['hospital','医院'],['cinema','电影院'],['park','公园'],['zoo','动物园'],['shop','商店'],['market','市场'],['restaurant','餐厅'],['hotel','旅馆'],['city','城市'],['town','城镇'],['village','村庄'],['country','国家'],['map','地图'],['ticket','票'],['trip','旅行'],['travel','旅行']]
+  };
+  var LEVELS=[
+    {name:'启蒙新星',themes:['stationery','colors'],len:[3,4],distract:2,speed:500,quota:4,desc:'文具与颜色'},
+    {name:'字母小达人',themes:['animals'],len:[3,5],distract:3,speed:460,quota:4,desc:'可爱动物'},
+    {name:'美食小行家',themes:['food'],len:[3,6],distract:4,speed:420,quota:4,desc:'美味食物'},
+    {name:'生活观察家',themes:['body','family'],len:[3,6],distract:4,speed:390,quota:4,desc:'身体与家人'},
+    {name:'数字小能手',themes:['numbers'],len:[3,6],distract:5,speed:360,quota:5,desc:'数字'},
+    {name:'自然小博士',themes:['weather','seasons'],len:[3,7],distract:5,speed:340,quota:5,desc:'天气与季节'},
+    {name:'校园小通',themes:['school'],len:[3,8],distract:6,speed:320,quota:5,desc:'校园生活'},
+    {name:'运动小健将',themes:['sports','clothes'],len:[3,8],distract:6,speed:300,quota:5,desc:'运动与衣物'},
+    {name:'时间管理员',themes:['time'],len:[3,9],distract:7,speed:280,quota:6,desc:'时间与星期'},
+    {name:'旅行小达人',themes:['travel'],len:[3,8],distract:7,speed:260,quota:6,desc:'出行与地点'},
+    {name:'单词小硕士',themes:['family','school','travel'],len:[6,9],distract:8,speed:240,quota:6,desc:'综合进阶'},
+    {name:'单词大王',themes:['all'],len:[5,11],distract:9,speed:220,quota:6,desc:'终极挑战'}
+  ];
+
+  /* ---------- 每关一套配色基调：复用 --green/--green-dark/--green-soft 变量名，
+     按钮、进度文字、"已记录"格子颜色会自动跟着换色，不用逐个改 CSS ---------- */
+  /* v6: 每关主题扩展 —— bg 棋盘底色；deco 棋盘点缀图形（canvas 手绘，见 drawBoardDeco）；
+     tcol 目标字母底色；ncol 下一个字母底色；dcol 干扰字母底色。全部从这里派生，draw() 不再写死蓝绿。 */
+  var LEVEL_THEMES=[
+    {a:'#378add',d:'#2a63a8',s:'#e7f1fb',rgb:'55,138,221', bg:'#eaf3fb',deco:'pencil', tcol:'#d9f5e4',ncol:'#dbeafe',dcol:'#e9ede9'},
+    {a:'#e2883a',d:'#bd6a22',s:'#fdf0e2',rgb:'226,136,58', bg:'#fdf3e7',deco:'paw',    tcol:'#e2f7d9',ncol:'#ffe9c4',dcol:'#efe9df'},
+    {a:'#e0564f',d:'#c03f3f',s:'#fbe8e7',rgb:'224,86,79', bg:'#fdf0ec',deco:'cake',   tcol:'#ffe9a8',ncol:'#ffd9c9',dcol:'#f0e6e2'},
+    {a:'#d85a95',d:'#b43f76',s:'#fbe8f1',rgb:'216,90,149', bg:'#fdeef5',deco:'heart',  tcol:'#ffd9ec',ncol:'#f3d9ff',dcol:'#f2e6ec'},
+    {a:'#8a63d2',d:'#6a46b0',s:'#efe8fb',rgb:'138,99,210', bg:'#f1ecfb',deco:'dice',   tcol:'#e3d9ff',ncol:'#d9e8ff',dcol:'#ebe8f0'},
+    {a:'#2ea7c7',d:'#1d8aa8',s:'#e3f5f8',rgb:'46,167,199', bg:'#e8f6fa',deco:'sun',    tcol:'#d9f2f7',ncol:'#fff3c4',dcol:'#e6edef'},
+    {a:'#07c160',d:'#059a4c',s:'#e8f8ee',rgb:'7,193,96',   bg:'#eefaf1',deco:'book',   tcol:'#d9f5e4',ncol:'#dbeafe',dcol:'#e9ede9'},
+    {a:'#e8992a',d:'#c57a14',s:'#fdf1df',rgb:'232,153,42', bg:'#fdf6e7',deco:'ball',   tcol:'#ffe9c4',ncol:'#e2f7d9',dcol:'#f0ead9'},
+    {a:'#3f5bbd',d:'#2c4396',s:'#e7ebf8',rgb:'63,91,189', bg:'#ebeffa',deco:'clock',  tcol:'#d9e2ff',ncol:'#ffe9c4',dcol:'#e8eaf0'},
+    {a:'#20a0b0',d:'#117e8c',s:'#e2f3f5',rgb:'32,160,176', bg:'#e9f6f7',deco:'bus',    tcol:'#d9f2f0',ncol:'#fff3c4',dcol:'#e6edec'},
+    {a:'#9c4fa0',d:'#7c3580',s:'#f5e6f5',rgb:'156,79,160', bg:'#f6ecf6',deco:'star',   tcol:'#eed9f7',ncol:'#dbeafe',dcol:'#eee6ef'},
+    {a:'#c08a2a',d:'#976b16',s:'#faf1dd',rgb:'192,138,42', bg:'#faf3dd',deco:'crown',  tcol:'#ffedb8',ncol:'#ffe9a8',dcol:'#f0ead6'}
+  ];
+  function themeOf(i){return LEVEL_THEMES[clamp((i|0)-1,0,LEVEL_THEMES.length-1)]||LEVEL_THEMES[6]}
+  function applyTheme(i){
+    try{
+      var t=LEVEL_THEMES[clamp((i|0)-1,0,LEVEL_THEMES.length-1)];
+      if(!t)return;
+      var r=document.documentElement.style;
+      r.setProperty('--green',t.a); r.setProperty('--green-dark',t.d);
+      r.setProperty('--green-soft',t.s); r.setProperty('--theme-rgb',t.rgb);
+    }catch(e){}
+  }
+
+  /* ===== 自定义题库（可选，不引入 mybank.js 时完全不影响原有玩法）=====
+     用法：在 body 末尾、主脚本之前引入一行  script src="mybank.js"
+     （注意别写成带闭合标签的形式，HTML 解析器会提前截断本脚本）
+     格式见 mybank.sample.js：按「课本单元」写词，关卡数与参数自动生成
+     ================================================================ */
+  var BANK_NAME='';
+  (function(){
+    var c=(typeof window!=='undefined')?window.CUSTOM_BANK:null;
+    if(!c)return;
+    function normEn(t){return String(t||'').toLowerCase().replace(/[^a-z]/g,'')}
+    /* 一行一个词。切分优先级：| = , ， Tab  >  第一个中文字符 */
+    function parseLine(l){
+      var m=/^([A-Za-z][A-Za-z '\-]*?)\s*[|,，\t=]\s*(.+)$/.exec(l);
+      if(!m){
+        var k=l.search(/[\u4e00-\u9fff（(]/);
+        if(k<=0)return null;
+        m=[l,l.slice(0,k),l.slice(k)];
+      }
+      var en=normEn(m[1]),cn=String(m[2]).trim();
+      return (en&&cn)?[en,cn]:null;
+    }
+    function parseBlock(txt){
+      var out={},cur=null;
+      String(txt||'').split(/\r?\n/).forEach(function(line){
+        var l=line.trim();
+        if(!l||l.slice(0,2)==='//')return;
+        if(l.charAt(0)==='#'){cur=l.slice(1).trim();if(cur){out[cur]=out[cur]||[]}return}
+        var p=parseLine(l);
+        if(!p)return;
+        if(!cur)cur='自定义';
+        (out[cur]=out[cur]||[]).push(p);
+      });
+      return out;
+    }
+    /* 难度曲线：直接沿用内置 12 关的档位表，单元数少于 12 时也不会一步跨到底 */
+    var SP=[500,460,420,390,360,340,320,300,280,260,240,220];
+    var DS=[2,3,4,4,5,5,6,6,7,7,8,9];
+    function curve(i){
+      var k=Math.min(i,11);
+      return {distract:DS[k], speed:SP[k]};
+    }
+    var units=c.units;
+    if(!units||!units.length)return;
+    var nW={},nL=[];
+    units.forEach(function(u,i){
+      var arr=[];
+      if(typeof u.words==='string'){
+        var g=parseBlock(u.words);
+        Object.keys(g).forEach(function(k){arr=arr.concat(g[k])});
+      }else if(u.list&&u.list.length){
+        arr=u.list.map(function(p){return [normEn(p[0]),String(p[1]).trim()]});
+      }
+      if(!arr.length){
+        console.warn('[题库] 第 '+(i+1)+' 个单元「'+(u.name||'未命名')+'」没有解析到任何词，已跳过');
+        return;
+      }
+      if(arr.length<4){
+        console.warn('[题库] 单元「'+(u.name||('第'+(i+1)+'个'))+'」只有 '+arr.length+' 个词，这一关会很快重复出题');
+      }
+      var key='__u'+i,lo=99,hi=0;
+      arr.forEach(function(p){var L=p[0].length;if(L<lo)lo=L;if(L>hi)hi=L});
+      nW[key]=arr;
+      var cv=curve(i);
+      nL.push({name:u.name||('第'+(i+1)+'关'),themes:[key],len:[lo,hi],
+               distract:cv.distract,speed:cv.speed,
+               /* 一关吃几个词必须写死：不写就会退回 quota() 的兜底算式，
+                  单元词一多，一关能要十几个词，孩子会觉得「怎么打都不结算」。 */
+               quota:Math.min(arr.length,10),
+               desc:u.desc||u.name||''});
+    });
+    if(!nL.length)return;
+    if(c.keepRest&&nL.length<LEVELS.length){
+      var merged={};
+      Object.keys(WORDS).forEach(function(k){merged[k]=WORDS[k]});
+      Object.keys(nW).forEach(function(k){merged[k]=nW[k]});
+      WORDS=merged;                       // 内置主题保留，供剩余关卡使用
+      LEVELS=nL.concat(LEVELS.slice(nL.length));
+    }else{
+      WORDS=nW; LEVELS=nL;                // 整表替换
+    }
+    BANK_NAME=c.name||'自定义题库';
+    /* 空池自检：某关一个词都抽不到时给出可读的告警，而不是静默改难度 */
+    LEVELS.forEach(function(L,i){
+      var n=0;
+      L.themes.forEach(function(t){
+        var arr=(t==='all')?[]:WORDS[t];
+        if(arr)arr.forEach(function(p){if(p[0].length>=L.len[0]&&p[0].length<=L.len[1])n++});
+      });
+      if(!n)console.warn('[题库] Lv.'+(i+1)+' '+L.name+' 抽不到任何词，请检查 mybank.js 的单元划分');
+    });
+  })();
+  if(BANK_NAME){
+    try{
+      var SUB=document.querySelector('header .sub');
+      if(SUB)SUB.textContent='题库：'+BANK_NAME+'　'+LEVELS.length+' 级　手指滑动或点方向按钮';
+      document.title='单词贪吃蛇 · '+BANK_NAME;
+    }catch(e){}
+  }
+
+
+  /* ---------- 存档 ---------- */
+  var SAVE_KEY='word-snake-save-v2', BEST_KEY='word-snake-best-v1';
+
+  /* ---------- 状态 ---------- */
+  var state='MENU', lv=1, levelDone=0, score=0, lives=3, combo=0, hints=0, totalWords=0;
+  var spdIdx=0;
+  /* v6 设置：新 key word-snake-settings-v1；旧 key word-snake-sound 仍兼容读取
+     （旧值 off -> sfx=false）。sfx 音效 / speak 朗读 / rateIdx 语速档 / bgm 背景音乐 / buzz 震动开关。 */
+  var SETTINGS_KEY='word-snake-settings-v1', MODE_KEY='word-snake-mode-v1';
+  var ACH_KEY='word-snake-ach-v1', REVIEW_KEY='word-snake-review-v1';
+  var SPEAK_RATES=[0.65,0.78,0.95], SPEAK_RATE_NAMES=['慢 0.65','标准 0.78','快 0.95'];
+  var settings={sfx:true,speak:true,rateIdx:1,bgm:false,buzz:true};
+  var soundOn=true; /* v5 兼容别名，恒等于 settings.sfx */
+  try{
+    var _sv=localStorage.getItem('word-snake-sound');
+    if(_sv==='off'){settings.sfx=false}
+    var _sj=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'null');
+    if(_sj&&typeof _sj==='object'){
+      if(typeof _sj.sfx==='boolean')settings.sfx=_sj.sfx;
+      if(typeof _sj.speak==='boolean')settings.speak=_sj.speak;
+      if(typeof _sj.rateIdx==='number')settings.rateIdx=Math.max(0,Math.min(2,_sj.rateIdx|0));
+      if(typeof _sj.bgm==='boolean')settings.bgm=_sj.bgm;
+      if(typeof _sj.buzz==='boolean')settings.buzz=_sj.buzz;
+    }
+    soundOn=settings.sfx;
+  }catch(e){}
+  function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));soundOn=settings.sfx}catch(e){}}
+  /* v6 模式：独立 key，normal 普通 / easy 零压力 / timed 限时挑战；默认 normal */
+  /* v6.5 无限挑战：infinite，初始 5 条命 */
+  var MODE_NAMES={normal:'普通',easy:'零压力',timed:'限时挑战',infinite:'无限挑战'};
+  var gameMode='normal';
+  try{var _m=localStorage.getItem(MODE_KEY); if(_m==='easy'||_m==='timed'||_m==='normal'||_m==='infinite')gameMode=_m}catch(e){}
+  function saveMode(){try{localStorage.setItem(MODE_KEY,gameMode)}catch(e){}}
+  /* v6 定时器集中管理：所有新定时器都登记在这里，clearTimers() 一处清理 */
+  var autosaveTimer=null, bgmTimer=null, orientTimer=null, bgmStep=0, wordDeadline=0;
+  var flashTimer=null, flashInt=null, flashEnd=0, flashTotal=0;
+  function clearTimers(){
+    try{if(hintTimer){clearInterval(hintTimer);hintTimer=null}}catch(e){}
+    try{if(autosaveTimer){clearInterval(autosaveTimer);autosaveTimer=null}}catch(e){}
+    try{if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null}}catch(e){}
+    try{if(orientTimer){clearTimeout(orientTimer);orientTimer=null}}catch(e){}
+    try{if(flashTimer){clearTimeout(flashTimer);flashTimer=null}}catch(e){}
+    try{if(flashInt){clearInterval(flashInt);flashInt=null}}catch(e){}
+    try{if(raf){cancelAnimationFrame(raf);raf=null}}catch(e){}
+    try{if(fxRAF){cancelAnimationFrame(fxRAF);fxRAF=null}}catch(e){}
+    try{if(confettiRAF){cancelAnimationFrame(confettiRAF);confettiRAF=null}}catch(e){}
+  }
+  function startAutosave(){
+    if(autosaveTimer)return;
+    autosaveTimer=setInterval(function(){ if(state==='PLAYING')save() },5000);
+  }
+  /* v6 按钮震动：navigator.vibrate 有才生效，iOS Safari 无此 API 时静默降级 */
+  function buzz(ms){
+    if(!settings.buzz)return;
+    try{if(navigator.vibrate)navigator.vibrate(ms||15)}catch(e){}
+  }
+  function pressBuzz(el){
+    buzz(12);
+    try{if(el){el.classList.add('pressed');setTimeout(function(){el.classList.remove('pressed')},140)}}catch(e){}
+  }
+  var snake,dir,queue,letters,word,meaning,targetIdx,usedWords,wordStart=0;
+  /* filled[i] = 单词第 i 个位置已经吃到。
+     吃对一个字母就立刻把它写进上面那一格，孩子随时能看到「已经记下几个」。 */
+  var filled=[];
+  var raf=null,lastTs=0,acc=0,hintUntil=0,hintTimer=null;
+  /* v6.2: 吃错闪动提示（目标字母 flashUntil，1.2 秒）；自适应 adaptFactor（1=基准，<1 提速，>1 减速）、
+     distractDelta 下一词干扰字母增减；wordMistakes 本词错次数；consecPerfect 连续零失误词数；
+     levelMistakes / hintsUsedInLevel / levelStartTs 本关星级口径；isReviewWord 本词是否复习词 */
+  var adaptFactor=1, distractDelta=0, wordMistakes=0, consecPerfect=0;
+  var levelMistakes=0, hintsUsedInLevel=0, levelStartTs=0, isReviewWord=false, wordsSinceReview=0;
+  /* v6.5 无限挑战：infWords 已拼词数、infFails 吃错词数、infStreakBest 最高连对、
+     infActive 是否正在无限一局里、infUsed 本轮已出过的词（去重用） */
+  var infWords=0, infFails=0, infStreakBest=0, infStreak=0, infActive=false, infUsed=[];
+  var INF_BEST_KEY='word-snake-inf-best-v1';
+  /* v6.5.1 手滑保护：本局前几次吃错只换词、不扣命不扣分（蛇身照旧截短）。
+     改这一个数字就能调松紧；设 0 等于关闭保护。 */
+  var INF_FREE_MISS=3;
+  var pendingNewWord=false;
+  /* 蛇身封顶：每吃对一个字母才长 1 格，但绝不允许长过 MAXLEN。
+     否则跨词累积到 20 多格，10x10 棋盘上孩子根本绕不开，
+     表现就是「每到最后几个字母就自己撞死、关卡莫名结束」。
+     8 格是 10x10 棋盘上既留有成长感、又绝对绕得开的安全值。
+     v6.5.3：完成一个词额外 +1 格且跨词保留，所以普通模式会短暂停在 MAXLEN+1，
+     下一次吃字母时被上面这条规则自然收回；无限模式不受 MAXLEN 约束，
+     靠「每 10 词瘦身 20% + 棋盘扩容」控盘。 */
+  var MAXLEN=8;
+  var wrongCell=null;
+  var confetti=[],confettiRAF=null;
+  /* 吃字母的即时反馈：弹开的小字母 + 飞溅的小点，都是纯装饰，不影响任何判定逻辑 */
+  var bursts=[],sparks=[],fxRAF=null;
+  var prevFilledSnapshot=[];
+  /* 吃对字母后，顶部单词进度条对应格子要一眼可见地"跳"一下，位置固定不被蛇身挡住 */
+  /* 蛇头表情：吃对一会儿“开心”，吃错/撞墙一会儿“委屈”，到期自动回到 normal */
+  var snakeMood={type:'normal',until:0};
+  function keyOf(x,y){return x+','+y}
+  function pick(a){return a[Math.floor(Math.random()*a.length)]}
+
+  /* ---------- 字母格：已吃到的记录 ---------- */
+  function resetFilled(n){
+    filled=[];
+    for(var i=0;i<(n||0);i++)filled.push(false);
+    wrongCell=null;
+    nextSlot();
+  }
+  function countFilled(){
+    var c=0;
+    for(var i=0;i<(word||'').length;i++){ if(filled[i])c++ }
+    return c;
+  }
+  /* v6.4: 吃错 = 本词死亡：进度清零、已吃掉的目标字母放回棋盘（原位置）、
+     计时重算；调用方随后扣命并重置蛇身，从第一个字母重新吃。 */
+  function resetWordProgress(){
+    try{
+      resetFilled((word||'').length);
+      (letters||[]).forEach(function(L){
+        if(L.target){L.eaten=false; L.wrongUntil=0; L.flashUntil=0}
+      });
+      wordStart=Date.now();
+      if(gameMode==='timed')wordDeadline=Date.now()+45000;
+      nextSlot();
+    }catch(e){}
+  }
+  /* 重新给场上活着的目标字母编号：让它们一一对应到还没吃到的格子。
+     必须每吃对一个就重排一次 —— 像 BOOK 这种有两个 O 的词，
+     先吃到后面那个 O 之后，剩下的 O 还挂着旧编号，
+     不重排就会出现「格子还空着，场上却有 O，却永远吃不上」的死角。 */
+  function renumber(){
+    var alive=(letters||[]).filter(function(L){return L.target&&!L.eaten});
+    alive.forEach(function(L){L.idx=-1});
+    var used={};
+    for(var k=0;k<(word||'').length;k++){
+      if(filled[k])continue;
+      for(var a=0;a<alive.length;a++){
+        if(!used[a]&&alive[a].ch===word[k]){alive[a].idx=k;used[a]=1;break}
+      }
+    }
+  }
+  /* 第一个还没吃到的位置。顺手把 targetIdx 同步成它，
+     后面所有「高亮下一个」「还剩几个」都只读 targetIdx。 */
+  function nextSlot(){
+    renumber();
+    var n=(word||'').length;
+    for(var i=0;i<n;i++){ if(!filled[i]){targetIdx=i;return i} }
+    targetIdx=n; return n;
+  }
+  function isDone(){
+    var n=(word||'').length;
+    if(!n)return false;
+    for(var i=0;i<n;i++){ if(!filled[i])return false }
+    return true;
+  }
+  function setStatus(t){var el=$('status');if(el)el.textContent=t}
+
+  /* ===== 以下音频段（含 base64）逐字节保留原文件 ===== */
+  var inWechat=/MicroMessenger/i.test(navigator.userAgent)||/wxwork/i.test(navigator.userAgent);
+  var SFX={
+    good:'data:audio/wav;base64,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',
+    bad:'data:audio/wav;base64,UklGRqwVAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YYgVAADY4ygcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHNjj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jjKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgc2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OMoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHNjj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY4ygcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgc2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OMoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBzY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY4ygcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHNjj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jjKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBzY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OMoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHNjj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jjKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgc2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OMoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBzY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY4ygcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgc2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jjKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBzY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY4ygcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHNjj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jjKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgc2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OMoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHNjj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY4ygcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgc2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OMoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBzY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY4ygcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHNjj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jjKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBzY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OMoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHNjj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jjKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgc2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OMoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBzY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY4ygcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgc2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jjKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBzY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY4ygcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHNjj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jjKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgc2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OMoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHNjj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY4ygcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgc2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OMoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBwoHCgcKBzY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY49jj2OPY4ygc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',
+    up:'data:audio/wav;base64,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',
+    silent:'data:audio/wav;base64,UklGRnIEAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YU4EAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+  };
+  var audioEls={};
+  /* v6.5.2 修：audioCtx 之前从未声明，note()/noteAt()/unlockAudio() 里
+     `if(!audioCtx)` 读未声明标识符会抛 ReferenceError，被 catch(e){} 静默吞掉，
+     导致所有 WebAudio 合成音效（答对/答错/点击/升级/通关）一声不响。 */
+  var audioCtx=null;
+  /* v6 音效库：good 答对 / bad 答错 / click 点击 / arp 拼对琶音 /
+     levelup 升级 fanfare / win 通关 fanfare。非微信用 WebAudio 合成（无 setTimeout，
+     用 AudioContext 时间偏移排音）；微信沿用原 base64 路径（good/bad/up 三档映射）。 */
+  function playSfx(name){
+    if(!settings.sfx)return;
+    try{
+      if(inWechat){
+        var map={good:'good',bad:'bad',click:'good',arp:'up',levelup:'up',win:'up'};
+        var k=map[name]||'good', a=audioEls[k];
+        if(!a){a=new Audio();a.preload='auto';audioEls[k]=a}
+        a.pause();a.currentTime=0;a.src=SFX[k];a.play();
+        return;
+      }
+      if(name==='bad'){note(180,.25,'square');return}
+      if(name==='good'){note(660,.10);return}
+      if(name==='click'){note(880,.05,'triangle');return}
+      if(name==='arp'){noteSeq([523,659,784,1047],.09,'sine',.09);return}
+      if(name==='levelup'){noteSeq([523,659,784,1047,1319],.11,'triangle',.10);return}
+      if(name==='win'){noteSeq([523,659,784,1047,784,1047,1319],.13,'triangle',.12);return}
+      note(523,.08);
+    }catch(e){}
+  }
+  function noteAt(freq,dur,type,when,vol){
+    try{
+      if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(audioCtx.state==='suspended')audioCtx.resume();
+      var o=audioCtx.createOscillator(),g=audioCtx.createGain(),t=audioCtx.currentTime+when;
+      o.type=type||'sine';o.frequency.value=freq;
+      g.gain.setValueAtTime(vol||.10,t);
+      g.gain.exponentialRampToValueAtTime(.001,t+dur);
+      o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+dur+.02);
+    }catch(e){}
+  }
+  function noteSeq(freqs,dur,type,gap){
+    if(!settings.sfx)return;
+    for(var i=0;i<freqs.length;i++)noteAt(freqs[i],dur,type,i*(gap||.09));
+  }
+  function note(freq,dur,type){
+    if(!settings.sfx)return;
+    try{
+      if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(audioCtx.state==='suspended')audioCtx.resume();
+      var o=audioCtx.createOscillator(),g=audioCtx.createGain();
+      o.type=type||'sine';o.frequency.value=freq;
+      g.gain.setValueAtTime(.10,audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);
+      o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+dur);
+    }catch(e){}
+  }
+  function chime(up){
+    if(inWechat){playSfx(up?'arp':'bad');return}
+    if(up)noteSeq([523,659,784],.09,'sine',.08);
+    else note(180,.25,'square');
+  }
+  /* v6 背景音乐：WebAudio 合成五声音阶循环，音量 0.015；默认关。
+     startBgm 只在 settings.bgm 为真时建 interval；stopBgm 清掉。暂停/切后台调 stopBgm，
+     恢复时只在开启时续（见 resume/visibilitychange）。 */
+  var BGM_NOTES=[262,294,330,392,440,392,330,294];
+  function bgmTick(){
+    if(!settings.bgm)return;
+    try{
+      var f=BGM_NOTES[bgmStep%BGM_NOTES.length]; bgmStep++;
+      noteAt(f,.45,'sine',0,.015);
+      if(bgmStep%4===0)noteAt(f/2,.5,'triangle',0,.008);
+    }catch(e){}
+  }
+  function startBgm(){
+    if(!settings.bgm||bgmTimer)return;
+    bgmTimer=setInterval(bgmTick,480);
+  }
+  function stopBgm(){
+    if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null}
+  }
+  function speak(txt){
+    try{
+      if(inWechat){
+        var v=audioEls.voice;
+        if(!v){v=new Audio();v.preload='auto';audioEls.voice=v}
+        v.pause();v.currentTime=0;
+        v.src='https://dict.youdao.com/dictvoice?audio='+encodeURIComponent(txt)+'&type=2';
+        var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});
+        return;
+      }
+      if(!settings.speak)return;
+      if(!window.speechSynthesis)return;
+      window.speechSynthesis.cancel();
+      var u=new SpeechSynthesisUtterance(txt);
+      u.lang='en-US';u.rate=SPEAK_RATES[settings.rateIdx]||0.78;u.pitch=1;
+      window.speechSynthesis.speak(u);
+    }catch(e){}
+  }
+  var audioUnlocked=false;
+  function unlockAudio(){
+    if(audioUnlocked)return;
+    audioUnlocked=true;
+    try{
+      var a=audioEls.silent;
+      if(!a){a=new Audio();a.preload='auto';audioEls.silent=a}
+      a.src=SFX.silent;a.volume=0.01;var p=a.play();if(p&&p.catch)p.catch(function(){});
+    }catch(e){}
+    if(inWechat){
+      try{
+        if(window.WeixinJSBridge){
+          WeixinJSBridge.invoke('getNetworkType',{},function(){
+            var a2=audioEls.silent;
+            if(a2){var p2=a2.play();if(p2&&p2.catch)p2.catch(function(){})}
+          });
+        }else{
+          document.addEventListener('WeixinJSBridgeReady',function(){
+            WeixinJSBridge.invoke('getNetworkType',{},function(){
+              var a2=audioEls.silent;
+              if(a2){var p2=a2.play();if(p2&&p2.catch)p2.catch(function(){})}
+            });
+          },false);
+        }
+      }catch(e){}
+      return;
+    }
+    try{
+      if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(audioCtx.state==='suspended')audioCtx.resume();
+      var buf=audioCtx.createBuffer(1,1,audioCtx.sampleRate),src=audioCtx.createBufferSource();
+      buf.getChannelData(0)[0]=1;src.buffer=buf;src.connect(audioCtx.destination);src.start(0);
+    }catch(e){}
+    try{
+      if(window.speechSynthesis){
+        var warm=new SpeechSynthesisUtterance('');warm.volume=0;warm.lang='en-US';
+        window.speechSynthesis.speak(warm);
+      }
+    }catch(e){}
+  }
+  /* ===== 音频段结束 ===== */
+
+  /* ---------- 速度：三档倍率，默认「慢」 ---------- */
+  var SPD=[{k:'慢',v:1.5},{k:'标准',v:1.0},{k:'快',v:0.8}];
+  /* v6 自适应：stepMs 在原档位上再乘 adaptFactor；下限 140ms（硬钳制） */
+  function stepMs(){
+    /* v6.5 无限模式：480ms 起步，每 5 个词快 15ms，下限 180ms；再乘速度档与自适应 */
+    if(gameMode==='infinite')return Math.max(180, Math.round((480-15*Math.floor(infWords/5))*SPD[spdIdx].v*adaptFactor));
+    return Math.max(140, Math.round(LEVELS[lv-1].speed*SPD[spdIdx].v*adaptFactor))
+  }
+
+  /* ---------- 关卡目标：本关要吃对几个词 ---------- */
+  function quota(i){
+    var L=LEVELS[i-1];
+    if(!L)return 4;
+    if(L.quota)return L.quota;
+    var n=0;
+    try{n=allWordsOf(L).length}catch(e){}
+    /* 自定义题库没写 quota：一关就正好把这个单元的词走完 */
+    return clamp(n||4, 3, 20);
+  }
+
+  /* ================= v6 成就系统（独立 key word-snake-ach-v1，不动原存档） =================
+     ach = {words:{en:{mean,ts}}, badges:{id:ts}, stars:{lv:n}, days:{date:n},
+            streak:连续天数, lastDay:'YYYY-MM-DD', totalWords:累计拼对词数}
+     徽章（9 枚）：first-word 首次拼对 / perfect-level 零失误通关 / streak-3 连续3天 /
+     streak-7 连续7天 / day-5 单日5词 / day-10 单日10词 / vocab-20 累计20词 /
+     vocab-50 累计50词 / all-clear 全通关。 */
+  var BADGES=[
+    {id:'first-word',name:'初试身手',desc:'拼对第 1 个单词'},
+    {id:'perfect-level',name:'零失误通关',desc:'一关内零失误（不掉命、不吃干扰字母）'},
+    {id:'streak-3',name:'坚持 3 天',desc:'连续学习 3 天'},
+    {id:'streak-7',name:'坚持 7 天',desc:'连续学习 7 天'},
+    {id:'day-5',name:'单日 5 词',desc:'一天拼对 5 个单词'},
+    {id:'day-10',name:'单日 10 词',desc:'一天拼对 10 个单词'},
+    {id:'vocab-20',name:'词汇 20',desc:'累计学会 20 个不同单词'},
+    {id:'vocab-50',name:'词汇 50',desc:'累计学会 50 个不同单词'},
+    {id:'all-clear',name:'单词大王',desc:'走完 12 关，全通关'}
+  ];
+  var ach={words:{},badges:{},stars:{},days:{},streak:0,lastDay:'',totalWords:0};
+  function todayStr(d){d=d||new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+  function loadAch(){
+    try{
+      var o=JSON.parse(localStorage.getItem(ACH_KEY)||'null');
+      if(o&&typeof o==='object'){
+        if(o.words&&typeof o.words==='object')ach.words=o.words;
+        if(o.badges&&typeof o.badges==='object')ach.badges=o.badges;
+        if(o.stars&&typeof o.stars==='object')ach.stars=o.stars;
+        if(o.days&&typeof o.days==='object')ach.days=o.days;
+        ach.streak=o.streak|0||0; ach.lastDay=String(o.lastDay||'');
+        ach.totalWords=o.totalWords|0||0;
+      }
+    }catch(e){}
+  }
+  function saveAch(){try{localStorage.setItem(ACH_KEY,JSON.stringify(ach))}catch(e){}}
+  function unlockBadge(id){
+    if(ach.badges[id])return false;
+    ach.badges[id]=Date.now(); saveAch();
+    try{playSfx('levelup')}catch(e){}
+    return true;
+  }
+  function recordDay(){
+    var t=todayStr(), prev=ach.lastDay;
+    if(prev===t){ach.days[t]=(ach.days[t]||0)}
+    else{
+      var y=new Date(); y.setDate(y.getDate()-1);
+      ach.streak=(prev===todayStr(y))?ach.streak+1:1;
+      ach.lastDay=t; ach.days[t]=0;
+    }
+    ach.days[t]=(ach.days[t]||0)+1;
+    if(ach.streak>=3)unlockBadge('streak-3');
+    if(ach.streak>=7)unlockBadge('streak-7');
+    if(ach.days[t]>=5)unlockBadge('day-5');
+    if(ach.days[t]>=10)unlockBadge('day-10');
+    saveAch();
+  }
+  function recordWordLearned(en,mean){
+    if(!ach.words[en])ach.words[en]={mean:mean||'',ts:Date.now()};
+    ach.totalWords++;
+    recordDay();
+    unlockBadge('first-word');
+    var n=Object.keys(ach.words).length;
+    if(n>=20)unlockBadge('vocab-20');
+    if(n>=50)unlockBadge('vocab-50');
+    saveAch();
+  }
+  /* 星级：3 星起步；本关有失误 -1；用过提示 -1；本关平均每词 >30 秒 -1；最低 1 星。存每关最高星。 */
+  function computeStars(mistakes,hintsUsed,secsPerWord){
+    var st=3;
+    if(mistakes>0)st--;
+    if(hintsUsed>0)st--;
+    if(secsPerWord>30)st--;
+    return Math.max(1,st);
+  }
+  function recordLevelStars(lvNum){
+    var q=quota(lvNum)||1;
+    var secs=(Date.now()-levelStartTs)/1000/Math.max(1,q);
+    var st=computeStars(levelMistakes,hintsUsedInLevel,secs);
+    if(!ach.stars[lvNum]||st>ach.stars[lvNum])ach.stars[lvNum]=st;
+    if(levelMistakes===0)unlockBadge('perfect-level');
+    saveAch();
+    return st;
+  }
+  /* ================= v6 复习池（独立 key word-snake-review-v1） =================
+     items:{en:{mean,reason:'wrong'|'slow',count,last}} reason 取首次进池原因。
+     进池：吃到干扰字母（wrong）或本词用时 >20 秒（slow）。 */
+  var review={items:{}};
+  function loadReview(){
+    try{
+      var o=JSON.parse(localStorage.getItem(REVIEW_KEY)||'null');
+      if(o&&o.items&&typeof o.items==='object')review.items=o.items;
+    }catch(e){}
+  }
+  function saveReview(){try{localStorage.setItem(REVIEW_KEY,JSON.stringify(review))}catch(e){}}
+  function addReview(en,mean,reason){
+    if(!en)return;
+    var it=review.items[en];
+    if(it){it.count++; it.last=Date.now(); if(!it.reason)it.reason=reason}
+    else review.items[en]={mean:mean||'',reason:reason,count:1,last:Date.now()};
+    saveReview();
+  }
+  function reviewList(){return Object.keys(review.items)}
+  function pickReviewWord(pool){
+    var list=reviewList();
+    for(var i=0;i<list.length;i++){
+      for(var j=0;j<pool.length;j++){
+        if(pool[j][0].toUpperCase()===list[i])return pool[j];
+      }
+    }
+    return null;
+  }
+  function markReviewDone(en){
+    var it=review.items[en]; if(!it)return;
+    if(it.count>1){it.count--; it.last=Date.now()}
+    else delete review.items[en];
+    saveReview();
+  }
+  loadAch(); loadReview();
+
+  /* ---------- 存档读写 ---------- */
+  function snapshot(){
+    return {
+      v:2, bank:BANK_NAME||'', lv:lv, levelDone:levelDone, score:score, lives:lives,
+      hints:hints, totalWords:totalWords, spd:spdIdx,
+      word:word||'', meaning:meaning||'', targetIdx:targetIdx||0,
+      filled:(filled||[]).map(function(b){return !!b}),
+      usedWords:usedWords||[],
+      infWords:infWords, infFails:infFails, infStreakBest:infStreakBest, infStreak:infStreak,
+      infUsed:(infUsed||[]).slice(), grid:GRID, infActive:infActive,
+      snake:(snake||[]).map(function(p){return{x:p.x,y:p.y}}),
+      dir:dir||{x:1,y:0},
+      letters:(letters||[]).map(function(L){
+        return{x:L.x,y:L.y,ch:L.ch,target:!!L.target,eaten:!!L.eaten,idx:(L.idx==null?-1:L.idx)}
+      }),
+      at:Date.now()
+    };
+  }
+  function save(){
+    try{
+      if(state==='WIN'||state==='MENU'||state==='INF_OVER'){localStorage.removeItem(SAVE_KEY);return}
+      localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot()));
+    }catch(e){}
+  }
+  function load(){
+    try{
+      var raw=localStorage.getItem(SAVE_KEY);
+      if(!raw)return null;
+      var o=JSON.parse(raw);
+      if(!o||o.v!==2)return null;
+      if(String(o.bank||'')!==String(BANK_NAME||''))return null;
+      if(!o.word||!o.snake||!o.snake.length)return null;
+      if(!(o.lv>=1&&o.lv<=LEVELS.length))return null;
+      return o;
+    }catch(e){return null}
+  }
+  function restore(o){
+    try{
+      lv=clamp(o.lv|0,1,LEVELS.length);
+      levelDone=Math.max(0,o.levelDone|0);
+      score=Math.max(0,o.score|0);
+      /* v6.5.1：o.lives|0||3 会把 0 当 falsy 变成 3（白送 3 条命），改成显式判 null */
+      lives=clamp(o.lives==null?3:(o.lives|0),1,5);
+      /* v6.5 无限模式存档：本局计数与棋盘格数一起还原 */
+      if(o.infActive){
+        infWords=Math.max(0,o.infWords|0); infFails=Math.max(0,o.infFails|0);
+        infStreakBest=Math.max(0,o.infStreakBest|0); infStreak=Math.max(0,o.infStreak|0);
+        /* v6.5.1：去重表也要还回来，否则重进后「本轮已出过」是空的，会立刻重出同一个词 */
+        infUsed=(o.infUsed||[]).map(String).filter(function(w){return !!w});
+        GRID=clamp((o.grid==null?10:(o.grid|0)),10,24); layout();
+        infActive=true;
+      }else{
+        infActive=false;
+      }
+      hints=0; /* v6.1: 提示已取消，旧存档里的提示次数一律归零 */
+      totalWords=Math.max(0,o.totalWords|0);
+      spdIdx=clamp(o.spd|0,0,2);
+      word=String(o.word||'').toUpperCase();
+      meaning=o.meaning||'';
+      /* 新存档带 filled 数组；旧存档只有 targetIdx，按「前 targetIdx 个已吃到」还原 */
+      if(o.filled&&o.filled.length===word.length){
+        filled=o.filled.map(function(b){return !!b});
+      }else{
+        var oldIdx=Math.max(0,o.targetIdx|0);
+        filled=[];
+        for(var fi=0;fi<word.length;fi++)filled.push(fi<oldIdx);
+      }
+      targetIdx=Math.max(0,o.targetIdx|0);
+      usedWords=o.usedWords||[];
+      snake=(o.snake||[]).map(function(p){return{x:p.x|0,y:p.y|0}});
+      dir=o.dir||{x:1,y:0};
+      queue=[];combo=0;hintUntil=0;lastTs=0;acc=0;
+      letters=(o.letters||[]).map(function(L){
+        return{x:L.x|0,y:L.y|0,ch:String(L.ch||''),target:!!L.target,eaten:!!L.eaten,
+               idx:(L.idx==null?-1:(L.idx|0))}
+      });
+      if(!word||!snake.length||!letters.length)return false;
+      /* 存档有可能正好停在「这个词刚吃完、结算弹窗还没点」的一瞬间。
+         以前这里直接 return false，整局存档被判定作废 → 开局退回 Lv.1，
+         表现就是「每次打开都从第一个词重新吃」。现在只丢这个词，关卡进度保留。 */
+      if(isDone()||countFilled()>=word.length){
+        pendingNewWord=true; resetFilled(word.length);
+      }else{
+        nextSlot();
+      }
+      return true;
+    }catch(e){return false}
+  }
+
+  /* ---------- 遮罩控制 ---------- */
+  function hideLayers(){
+    ['wordcard','pausecard','sheet','settingsLayer','achLayer'].forEach(function(id){
+      var el=$(id); if(el)el.classList.remove('show');
+    });
+  }
+  function showSheet(big,small,labelA,fnA,labelB,fnB,pop){
+    hideLayers();
+    var bigEl=$('sheetBig');
+    bigEl.textContent=big;
+    $('sheetSmall').textContent=small||'';
+    var a=$('sheetBtnA'), b=$('sheetBtnB');
+    a.textContent=labelA||'继续 ▶';
+    a.onclick=function(){ if(typeof fnA==='function'){ soundOn&&playSfx('good'); fnA(); } };
+    if(labelB){
+      b.style.display='';
+      b.textContent=labelB;
+      b.onclick=function(){ if(typeof fnB==='function')fnB(); };
+    }else{
+      b.style.display='none';
+      b.onclick=null;
+    }
+    $('sheet').classList.add('show');
+    /* 拼对/升级/通关：标题放大+轻光效弹一下，普通菜单/确认弹窗不加这个效果 */
+    if(pop){
+      try{
+        bigEl.classList.remove('pop');
+        void bigEl.offsetWidth;
+        bigEl.classList.add('pop');
+      }catch(e){}
+    }
+  }
+
+  /* ---------- 单词池 ---------- */
+  function allWordsOf(level){
+    var pool=[];
+    level.themes.forEach(function(t){
+      if(t==='all'){Object.keys(WORDS).forEach(function(k){pool=pool.concat(WORDS[k])})}
+      else pool=pool.concat(WORDS[t]||[]);
+    });
+    return pool.filter(function(p){return p[0].length>=level.len[0]&&p[0].length<=level.len[1]});
+  }
+  function nextWord(){
+    /* v6.5 无限模式：不按关卡出词，从全词库按词长递进无限出词；蛇身不重置（越吃越长） */
+    if(gameMode==='infinite'){
+      if(!infActive)initInfiniteRun();
+      var chosen=null;
+      if((infWords===0||wordsSinceReview>=2)){
+        var rw=pickReviewWord(allInfWords());
+        if(rw){chosen=rw; isReviewWord=true; wordsSinceReview=0}
+      }
+      if(!chosen){chosen=pickInfiniteWord(); isReviewWord=false; wordsSinceReview++}
+      word=chosen[0].toUpperCase(); meaning=chosen[1];
+      wordStart=Date.now(); wordMistakes=0; wordDeadline=0;
+      resetFilled(word.length);
+      placeLetters();
+      updateHUD();
+      return;
+    }
+    var level=LEVELS[lv-1], pool=allWordsOf(level);
+    if(!pool.length)pool=allWordsOf({themes:level.themes,len:[3,11]});
+    var avail=pool.filter(function(p){return usedWords.indexOf(p[0])<0});
+    if(!avail.length){usedWords=[];avail=pool}
+    if(!avail.length){word='CAT';meaning='猫';resetFilled(3);resetSnake();placeLetters();updateHUD();return}
+    /* v6 复习池：每关首词（levelDone===0）或约每 3 词（wordsSinceReview>=2）时，
+       若池中有本关可出的词，优先复现 1 个；复习词不计入 usedWords 去重（可重复出）。 */
+    var chosen=null;
+    if((levelDone===0||wordsSinceReview>=2)){
+      var rw=pickReviewWord(pool);
+      if(rw){chosen=rw; isReviewWord=true; wordsSinceReview=0}
+    }
+    if(!chosen){chosen=pick(avail); isReviewWord=false; wordsSinceReview++}
+    word=chosen[0].toUpperCase(); meaning=chosen[1];
+    if(!isReviewWord)usedWords.push(chosen[0]);
+    wordStart=Date.now(); wordMistakes=0; wordDeadline=(gameMode==='timed')?Date.now()+45000:0;
+    resetFilled(word.length);
+    /* v6.5.3：不再每词把蛇打回 3 格 —— 吃词长出来、吃对字母长出来的长度要留到下一词。
+       只归位方向；万一蛇太长导致字母摆不满，再退回短蛇重摆一次。 */
+    keepSnake();
+    placeLetters();
+    if(letters.filter(function(L){return L.target}).length<word.length){
+      resetSnake(); placeLetters();
+    }
+    updateHUD();
+  }
+
+  /* ---------- v6.5 无限挑战 ---------- */
+  /* 全词库 3–8 字母（复习词可能更长，不受此限） */
+  function allInfWords(){
+    var out=[];
+    Object.keys(WORDS).forEach(function(k){
+      WORDS[k].forEach(function(p){
+        var w=String(p[0]).toUpperCase();
+        if(w.length>=3&&w.length<=8)out.push([w,p[1]]);
+      });
+    });
+    return out;
+  }
+  /* 无限词流：按进度放宽词长上限（<5 词 4 字母、<10 词 5 字母、<15 词 6 字母、之后 8 字母）；
+     一轮内不重复，出完重洗 */
+  function pickInfiniteWord(){
+    var maxLen=infWords<5?4:(infWords<10?5:(infWords<15?6:8));
+    var pool=allInfWords().filter(function(p){return p[0].length<=maxLen});
+    var avail=pool.filter(function(p){return infUsed.indexOf(p[0])<0});
+    if(!avail.length){infUsed=[];avail=pool}
+    if(!avail.length)return['CAT','猫'];
+    var chosen=pick(avail);
+    infUsed.push(chosen[0]);
+    return chosen;
+  }
+  function initInfiniteRun(){
+    infWords=0; infFails=0; infStreakBest=0; infStreak=0; consecPerfect=0;
+    adaptFactor=1; distractDelta=0; wordsSinceReview=0;
+    score=0; combo=0; lives=5; levelMistakes=0;
+    GRID=10; layout();
+    infUsed=[]; usedWords=[];
+    infActive=true;
+  }
+  function startInfiniteRun(){
+    clearTimers(); stopBgm();
+    initInfiniteRun();
+    resetSnake(); lastTs=0; acc=0;
+    hideLayers();
+    nextWord(); showWordCard(); save();
+  }
+  /* 闪现时间：1.2 秒 + 每字母 0.6 秒；每 10 个词缩 5%，下限 55%；复习词放宽 1.5 倍 */
+  function flashMsFor(w, isReview){
+    var base=1200+600*(w||'').length;
+    var f=Math.max(0.55, 1-0.05*Math.floor(infWords/10));
+    var ms=Math.round(base*f);
+    if(isReview)ms=Math.round(ms*1.5);
+    return ms;
+  }
+  function updateFlashText(){
+    var left=Math.max(0, flashEnd-Date.now());
+    var t=$('wcFlashText'); if(t)t.textContent='还剩 '+(left/1000).toFixed(1)+' 秒';
+    var b=$('wcFlashBar'); if(b)b.style.width=(flashTotal?Math.round(100*left/flashTotal):0)+'%';
+  }
+  /* 棋盘扩格：蛇身占到格子总数 15% 就扩 2 格，上限 24×24；格子随之变小（视觉上地图放大、蛇变细） */
+  function maybeExpandGrid(){
+    if(GRID>=24)return;
+    if(snake.length<=GRID*GRID*0.15)return;
+    /* v6.5.1：先看还点不点得动。CELL 有 32 的下限（为 10×10 定的），
+       棋盘扩到 24×24 时小屏上每格只剩 8 个像素——画得出来、孩子点不中。
+       扩完每格不足 16 设备像素就别扩了，靠瘦身续命。 */
+    var _dpr=Math.min(2,window.devicePixelRatio||1);
+    if(boardPx*_dpr/(GRID+2)<16)return;
+    GRID+=2; layout();
+    /* 不在这里 draw()：调用方是 wordComplete，那时字母已全部 eaten、
+       马上要 nextRound 重绘，这里画一次只会让格子突变在结算画面上闪一下。 */
+  }
+  /* ---------- 摆字母 ---------- */
+  function blockHeadZone(occupied){
+    var h=snake[0];
+    for(var dx=-1;dx<=1;dx++)for(var dy=-1;dy<=1;dy++){
+      var ax=h.x+dx,ay=h.y+dy;
+      if(ax>=0&&ay>=0&&ax<GRID&&ay<GRID)occupied[keyOf(ax,ay)]=1;
+    }
+    for(var s=1;s<=3;s++){
+      var fx=h.x+dir.x*s, fy=h.y+dir.y*s;
+      if(fx>=0&&fy>=0&&fx<GRID&&fy<GRID)occupied[keyOf(fx,fy)]=1;
+    }
+  }
+  function freeCell(occupied){
+    for(var t=0;t<200;t++){
+      var x=Math.floor(Math.random()*GRID), y=Math.floor(Math.random()*GRID);
+      if(!occupied[keyOf(x,y)])return{x:x,y:y};
+    }
+    for(var y2=0;y2<GRID;y2++)for(var x2=0;x2<GRID;x2++){
+      if(!occupied[keyOf(x2,y2)])return{x:x2,y:y2};
+    }
+    return null;
+  }
+  function placeLetters(){
+    var level=LEVELS[lv-1], occupied={};
+    snake.forEach(function(s){occupied[keyOf(s.x,s.y)]=1});
+    blockHeadZone(occupied);
+    letters=[];
+    for(var i=0;i<word.length;i++){
+      var pos=freeCell(occupied); if(!pos)break;
+      occupied[keyOf(pos.x,pos.y)]=1;
+      letters.push({x:pos.x,y:pos.y,ch:word[i],target:true,eaten:false,idx:i});
+    }
+    var pool='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter(function(c){return word.indexOf(c)<0});
+    /* v6 自适应：干扰字母数 = 关卡基准 + distractDelta，钳制 0..9 */
+    /* v6.5 无限模式：干扰字母从 2 个起，每 10 个词 +1，上限 9 */
+    var _base=(gameMode==='infinite')?(2+Math.floor(infWords/10)):(level.distract|0);
+    var effDistract=Math.max(0,Math.min(9,_base+distractDelta));
+    for(var j=0;j<effDistract;j++){
+      var p=freeCell(occupied); if(!p)break;
+      occupied[keyOf(p.x,p.y)]=1;
+      letters.push({x:p.x,y:p.y,ch:pick(pool),target:false,eaten:false,idx:-1});
+    }
+  }
+  /* v6.4 起不再调用：吃错直接整词重开，已吃字母原样放回，不需要补字母。 */
+  function replenishLetters(){
+    var need={};
+    for(var i=0;i<word.length;i++){
+      if(filled[i])continue;
+      need[word[i]]=(need[word[i]]||0)+1;
+    }
+    var have={};
+    letters.forEach(function(L){if(L.target&&!L.eaten)have[L.ch]=(have[L.ch]||0)+1});
+    var occupied={};
+    snake.forEach(function(s){occupied[keyOf(s.x,s.y)]=1});
+    blockHeadZone(occupied);
+    letters.forEach(function(L){if(!L.eaten)occupied[keyOf(L.x,L.y)]=1});
+    var added=0;
+    Object.keys(need).forEach(function(ch){
+      var missing=need[ch]-(have[ch]||0);
+      for(var m=0;m<missing;m++){
+        var pos=freeCell(occupied);if(!pos)return;
+        occupied[keyOf(pos.x,pos.y)]=1;
+        letters.push({x:pos.x,y:pos.y,ch:ch,target:true,eaten:false,idx:-1});
+        added++;
+      }
+    });
+    if(added){
+      /* 补完字母就整批重编号，让每个活着的字母对应到还空着的格子 */
+      renumber();
+    }
+    nextSlot();
+    return added;
+  }
+  function resetSnake(){
+    snake=[{x:3,y:5},{x:2,y:5},{x:1,y:5}]; dir={x:1,y:0}; queue=[];
+  }
+  /* v6.5.3：跨词保留蛇身。只把方向与输入队列归位，并挑一个
+     「前方两格都在界内、且不被自己身子占住」的方向，
+     免得下一词一开场就撞墙或撞自己。 */
+  function keepSnake(){
+    if(!snake||!snake.length){resetSnake();return}
+    queue=[];
+    var h=snake[0], body=snake.slice(0,-1);
+    var cands=[{x:1,y:0},{x:0,y:1},{x:-1,y:0},{x:0,y:-1}], safe=null;
+    for(var i=0;i<cands.length;i++){
+      var d=cands[i], ok=true;
+      for(var st=1;st<=2;st++){
+        var ax=h.x+d.x*st, ay=h.y+d.y*st;
+        if(ax<0||ay<0||ax>=GRID||ay>=GRID){ok=false;break}
+        if(body.some(function(p){return p.x===ax&&p.y===ay})){ok=false;break}
+      }
+      if(ok){safe=d;break}
+    }
+    dir=safe||((dir&&(Math.abs(dir.x)+Math.abs(dir.y)===1))?dir:{x:1,y:0});
+    lastTs=0; acc=0;
+  }
+
+  /* ---------- 界面 ---------- */
+  function updateHUD(){
+    var L=LEVELS[lv-1]||LEVELS[0], q=quota(lv);
+    applyTheme(lv);
+    if(gameMode==='infinite'){
+      $('lvName').textContent='无限挑战';
+      $('lvProg').textContent='已拼 '+infWords+' 个词　·　连对 '+infStreakBest+'　·　累计 '+totalWords+' 个';
+    }else{
+      $('lvName').textContent='Lv.'+lv+' '+L.name;
+      $('lvProg').textContent='本关 '+Math.min(levelDone,q)+' / '+q+' 词　·　累计 '+totalWords+' 个';
+    }
+    $('score').textContent=score;
+    $('lives').textContent=(gameMode==='easy')?'∞':lives;
+    var _wt=$('wordTimer');
+    if(_wt)_wt.textContent=(gameMode==='timed'&&state==='PLAYING'&&wordDeadline)?('本词剩余 '+Math.max(0,Math.ceil((wordDeadline-Date.now())/1000))+' 秒'):(gameMode==='timed'?'限时 45 秒 / 词':'');
+    $('combo').textContent=combo;
+    $('meaning').textContent=(state==='MENU')?'准备好就开始':(meaning||'');
+    $('speedBtn').textContent='速度 '+SPD[spdIdx].k;
+    var pb=$('pauseBtn');
+    if(state==='PLAYING'){pb.textContent='⏸ 暂停';pb.classList.remove('paused')}
+    else if(state==='PAUSED'){pb.textContent='▶ 继续';pb.classList.add('paused')}
+    else if(state==='MENU'||state==='WORD_CARD'){pb.textContent='▶ 开始';pb.classList.remove('paused')}
+    else {pb.textContent='⏸ 暂停';pb.classList.remove('paused')}
+    /* v6.4: 字母格回来，但只显示已吃到的字母：吃对哪个就亮哪个，没吃的只显示“_”，
+       不提前透露任何字母（下一格只给蓝色底，不给字母）。 */
+    var w=(state==='MENU')?'':(word||''), slots='';
+    var ne=nextSlot();
+    for(var i=0;i<w.length;i++){
+      var cls='slot';
+      var justDone=filled[i]&&!prevFilledSnapshot[i];
+      if(filled[i])cls+=' done'+(justDone?' pulse':'');
+      else if(i===ne)cls+=' next';
+      var ch;
+      if(filled[i])ch=w[i];
+      else ch='_';
+      slots+='<div class="'+cls+'">'+ch+'</div>';
+    }
+    $('slots').innerHTML=slots;
+    prevFilledSnapshot=filled.slice();
+  }
+
+  function roundRect(x,y,w,h,r){
+    r=Math.min(r,w/2,h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath();
+  }
+  function draw(){
+    if(!ctx)return;
+    var W=GRID*CELL;
+    /* 画布内留一圈边距，避免角落的字母被棋盘圆角切掉 */
+    var M=CELL*0.36, S=(W-M*2)/GRID;
+    ctx.clearRect(0,0,W,W);
+    var th0=themeOf(lv);
+    ctx.fillStyle=th0.bg||'#f6faf7'; ctx.fillRect(0,0,W,W);
+    drawBoardDeco(th0,M,S,W);
+    ctx.strokeStyle='#e7f0e9'; ctx.lineWidth=Math.max(1,CELL*0.03);
+    for(var i=1;i<GRID;i++){
+      var gx=M+i*S;
+      ctx.beginPath();ctx.moveTo(gx,M);ctx.lineTo(gx,W-M);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(M,gx);ctx.lineTo(W-M,gx);ctx.stroke();
+    }
+    var glowing=Date.now()<hintUntil;
+    var pad=S*0.09, rad=Math.max(4,S*0.17);
+    nextSlot();
+    (letters||[]).forEach(function(L){
+      if(L.eaten)return;
+      var px=M+L.x*S+pad, py=M+L.y*S+pad, sz=S-pad*2;
+      var isNext=L.target&&L.idx===targetIdx;
+      if(isNext&&glowing){
+        ctx.fillStyle='#fff3c4';
+        roundRect(px-3,py-3,sz+6,sz+6,rad+3);ctx.fill();
+      }
+      /* v6.2: 吃错后下一个字母闪动（脉冲光晕 + 琥珀描边，约 1.2 秒） */
+      var flashing=L.flashUntil&&Date.now()<L.flashUntil;
+      if(flashing){
+        ctx.save();
+        ctx.globalAlpha=0.55+0.45*Math.sin(Date.now()/90);
+        ctx.fillStyle='#fff3c4';
+        roundRect(px-3,py-3,sz+6,sz+6,rad+3);ctx.fill();
+        ctx.restore();
+      }
+      var wrongNow=L.wrongUntil&&Date.now()<L.wrongUntil;
+      /* v6: 字母底色从 LEVEL_THEMES 派生，不再写死蓝绿 */
+      ctx.fillStyle=wrongNow?'#fde8e6':(L.target?(isNext?(th0.ncol||'#dbeafe'):(th0.tcol||'#d9f5e4')):(th0.dcol||'#e9ede9'));
+      roundRect(px,py,sz,sz,rad);ctx.fill();
+      ctx.strokeStyle=flashing?'#f5a623':(wrongNow?'#e24b4a':(L.target?(isNext?'#85b7eb':'#8fdcb2'):'#cdd5cd'));
+      ctx.lineWidth=Math.max(1,CELL*(wrongNow?0.075:0.045));
+      roundRect(px,py,sz,sz,rad);ctx.stroke();
+      ctx.fillStyle=wrongNow?'#c0392b':(L.target?(isNext?'#185fa5':'#0f6e56'):'#7b857b');
+      ctx.font='800 '+Math.round(S*0.38)+'px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(L.ch,px+sz/2,py+sz/2+S*0.02);
+    });
+    var th=LEVEL_THEMES[clamp((lv|0)-1,0,LEVEL_THEMES.length-1)]||{d:'#059a4c',a:'#1d9e75'};
+    (snake||[]).forEach(function(sn,i){
+      var bounce=0;
+      if(i===0&&Date.now()<snakeMood.until&&snakeMood.type==='happy'){
+        bounce=Math.sin((snakeMood.until-Date.now())*0.04)*S*0.05;
+      }
+      var px=M+sn.x*S+S*0.07, py=M+sn.y*S+S*0.07-bounce, sz=S*0.86;
+      var rr=Math.max(5,S*0.2);
+      ctx.fillStyle=(i===0)?th.d:th.a;
+      roundRect(px,py,sz,sz,rr);ctx.fill();
+      if(i===0){
+        drawHeadFace(px+sz/2,py+sz/2,S,Math.max(1.8,S*0.075),S*0.17);
+      }
+    });
+    /* 吃字母的即时反馈：弹开的字母 + 飞溅的小点，纯装饰 */
+    var nowFx=Date.now();
+    bursts=(bursts||[]).filter(function(b){return nowFx<b.until});
+    bursts.forEach(function(b){
+      var t=1-(b.until-nowFx)/b.dur, sc=1+t*0.9, op=Math.max(0,1-t);
+      ctx.save();
+      ctx.globalAlpha=op;
+      ctx.translate(b.cx,b.cy); ctx.scale(sc,sc);
+      ctx.fillStyle=b.color;
+      ctx.font='800 '+Math.round(S*0.4)+'px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(b.ch,0,0);
+      ctx.restore();
+    });
+    sparks=(sparks||[]).filter(function(p){return nowFx<p.until});
+    sparks.forEach(function(p){
+      var t=1-(p.until-nowFx)/p.dur;
+      var sx=p.cx+p.vx*t*S, sy=p.cy+p.vy*t*S;
+      ctx.save();
+      ctx.globalAlpha=Math.max(0,1-t);
+      ctx.fillStyle=p.color;
+      ctx.beginPath(); ctx.arc(sx,sy,Math.max(1.5,S*0.045*(1-t*0.5)),0,6.2832); ctx.fill();
+      ctx.restore();
+    });
+    /* 顺序不对的提醒：红圈画在最上层，蛇头压在字母上也一眼看得见 */
+    if(wrongCell&&Date.now()<wrongCell.until){
+      var wx=M+wrongCell.x*S+S*0.03, wy=M+wrongCell.y*S+S*0.03, wsz=S*0.94;
+      ctx.strokeStyle='#e24b4a';
+      ctx.lineWidth=Math.max(2,CELL*0.09);
+      roundRect(wx,wy,wsz,wsz,Math.max(5,S*0.24));ctx.stroke();
+    }
+
+  }
+  /* v6 棋盘点缀：每关一种 canvas 手绘小图形（铅笔/爪印/蛋糕/爱心/骰子/太阳/
+     书/本、球/时钟/巴士/星星/皇冠），画在四角、透明度 0.10，纯装饰。 */
+  function drawBoardDeco(th,M,S,W){
+    try{
+      var c=S*0.9, pts=[[M+c*0.4,M+c*0.4],[W-M-c*0.4,M+c*0.4],[M+c*0.4,W-M-c*0.4],[W-M-c*0.4,W-M-c*0.4]];
+      ctx.save(); ctx.globalAlpha=0.10; ctx.strokeStyle=th.d||'#059a4c'; ctx.fillStyle=th.d||'#059a4c';
+      ctx.lineWidth=Math.max(1.5,S*0.06);
+      for(var i=0;i<pts.length;i++){
+        var x=pts[i][0], y=pts[i][1], r=c*0.32;
+        if(th.deco==='pencil'){ctx.beginPath();ctx.moveTo(x-r,y+r);ctx.lineTo(x+r,y-r);ctx.stroke();
+          ctx.beginPath();ctx.moveTo(x+r*0.4,y-r*0.4);ctx.lineTo(x+r,y-r);ctx.stroke()}
+        else if(th.deco==='paw'){ctx.beginPath();ctx.arc(x,y+r*0.3,r*0.55,0,6.2832);ctx.fill();
+          ctx.beginPath();ctx.arc(x-r*0.6,y-r*0.4,r*0.25,0,6.2832);ctx.fill();
+          ctx.beginPath();ctx.arc(x+r*0.6,y-r*0.4,r*0.25,0,6.2832);ctx.fill()}
+        else if(th.deco==='cake'){ctx.fillRect(x-r,y,r*2,r*0.9);ctx.beginPath();ctx.moveTo(x-r,y);ctx.lineTo(x,y-r);ctx.lineTo(x+r,y);ctx.closePath();ctx.fill()}
+        else if(th.deco==='heart'){ctx.beginPath();ctx.arc(x-r*0.45,y-r*0.2,r*0.45,0,6.2832);ctx.fill();
+          ctx.beginPath();ctx.arc(x+r*0.45,y-r*0.2,r*0.45,0,6.2832);ctx.fill();
+          ctx.beginPath();ctx.moveTo(x-r*0.9,y);ctx.lineTo(x,y+r);ctx.lineTo(x+r*0.9,y);ctx.closePath();ctx.fill()}
+        else if(th.deco==='dice'){ctx.strokeRect(x-r,y-r,r*2,r*2);
+          ctx.beginPath();ctx.arc(x,y,r*0.22,0,6.2832);ctx.fill()}
+        else if(th.deco==='sun'){ctx.beginPath();ctx.arc(x,y,r*0.55,0,6.2832);ctx.stroke();
+          for(var k=0;k<8;k++){var a=k*Math.PI/4;ctx.beginPath();ctx.moveTo(x+Math.cos(a)*r*0.7,y+Math.sin(a)*r*0.7);ctx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);ctx.stroke()}}
+        else if(th.deco==='book'){ctx.fillRect(x-r,y-r*0.7,r*2,r*1.4);ctx.beginPath();ctx.moveTo(x,y-r*0.7);ctx.lineTo(x,y+r*0.7);ctx.stroke()}
+        else if(th.deco==='ball'){ctx.beginPath();ctx.arc(x,y,r*0.8,0,6.2832);ctx.stroke();
+          ctx.beginPath();ctx.moveTo(x-r*0.8,y);ctx.lineTo(x+r*0.8,y);ctx.stroke()}
+        else if(th.deco==='clock'){ctx.beginPath();ctx.arc(x,y,r*0.85,0,6.2832);ctx.stroke();
+          ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-r*0.55);ctx.moveTo(x,y);ctx.lineTo(x+r*0.5,y);ctx.stroke()}
+        else if(th.deco==='bus'){ctx.strokeRect(x-r,y-r*0.6,r*2,r*1.2);
+          ctx.beginPath();ctx.arc(x-r*0.5,y+r*0.6,r*0.2,0,6.2832);ctx.fill();
+          ctx.beginPath();ctx.arc(x+r*0.5,y+r*0.6,r*0.2,0,6.2832);ctx.fill()}
+        else if(th.deco==='star'){ctx.beginPath();
+          for(var s2=0;s2<10;s2++){var rr2=(s2%2===0)?r: r*0.45, aa=-Math.PI/2+s2*Math.PI/5;
+            if(s2===0)ctx.moveTo(x+Math.cos(aa)*rr2,y+Math.sin(aa)*rr2);else ctx.lineTo(x+Math.cos(aa)*rr2,y+Math.sin(aa)*rr2)}
+          ctx.closePath();ctx.fill()}
+        else if(th.deco==='crown'){ctx.beginPath();ctx.moveTo(x-r,y+r*0.6);ctx.lineTo(x-r,y-r*0.3);ctx.lineTo(x-r*0.4,y+r*0.2);ctx.lineTo(x,y-r*0.6);ctx.lineTo(x+r*0.4,y+r*0.2);ctx.lineTo(x+r,y-r*0.3);ctx.lineTo(x+r,y+r*0.6);ctx.closePath();ctx.fill()}
+        else {ctx.beginPath();ctx.arc(x,y,r*0.5,0,6.2832);ctx.stroke()}
+      }
+      ctx.restore();
+    }catch(e){}
+  }
+  /* v6.2: 吃错时让下一个字母自己闪动 1.2 秒（不再画箭头） */
+  function setFlash(){
+    try{
+      var t=null;
+      (letters||[]).forEach(function(L){if(L.target&&!L.eaten&&L.idx===targetIdx)t=L});
+      if(!t)return;
+      t.flashUntil=Date.now()+1200;
+      ensureFx();
+    }catch(e){}
+  }
+  function anyFlash(){
+    var now=Date.now(), i, L;
+    for(i=0;i<(letters||[]).length;i++){L=letters[i]; if(L.flashUntil&&now<L.flashUntil)return true}
+    return false;
+  }
+  function flashInfo(){
+    var now=Date.now(), i, L;
+    for(i=0;i<(letters||[]).length;i++){L=letters[i];
+      if(L.target&&!L.eaten&&L.flashUntil&&now<L.flashUntil)
+        return{x:L.x,y:L.y,ch:L.ch,until:L.flashUntil}}
+    return null;
+  }
+
+  /* 蛇头表情：吃对 = 眯眼笑 + 轻跳；吃错/撞到 = 皱眉 + 短抖；平时 = 普通圆眼睛 */
+  function drawHeadFace(cx,cy,S,er,off){
+    var mood=(Date.now()<snakeMood.until)?snakeMood.type:'normal';
+    var shake=0;
+    if(mood==='sad'){
+      shake=Math.sin((snakeMood.until-Date.now())*0.09)*S*0.035;
+    }
+    var ex=cx+dir.x*off+shake, ey=cy+dir.y*off;
+    var nx=-dir.y, ny=dir.x, sd=off*0.82;
+    ctx.strokeStyle='#ffffff'; ctx.fillStyle='#ffffff';
+    ctx.lineWidth=Math.max(1.4,er*0.7); ctx.lineCap='round';
+    if(mood==='happy'){
+      [1,-1].forEach(function(s){
+        var bx=ex+nx*sd*s, by=ey+ny*sd*s;
+        ctx.beginPath();
+        ctx.arc(bx,by,er*1.15,0.15*Math.PI,0.85*Math.PI);
+        ctx.stroke();
+      });
+    }else if(mood==='sad'){
+      [1,-1].forEach(function(s){
+        var bx=ex+nx*sd*s, by=ey+ny*sd*s;
+        ctx.beginPath(); ctx.arc(bx,by,er*0.9,0,6.2832); ctx.fill();
+      });
+      ctx.strokeStyle='rgba(255,255,255,.9)';
+      ctx.lineWidth=Math.max(1.2,er*0.55);
+      [1,-1].forEach(function(s){
+        var bx=ex+nx*sd*s-dir.x*er*0.3, by=ey+ny*sd*s-dir.y*er*0.3;
+        ctx.beginPath();
+        ctx.moveTo(bx-nx*er*s*0.7-dir.x*0, by-ny*er*s*0.7);
+        ctx.lineTo(bx+nx*er*s*0.7, by+ny*er*s*0.7-er*0.5);
+        ctx.stroke();
+      });
+    }else{
+      [1,-1].forEach(function(s){
+        var bx=ex+nx*sd*s, by=ey+ny*sd*s;
+        ctx.beginPath(); ctx.arc(bx,by,er,0,6.2832); ctx.fill();
+      });
+    }
+  }
+
+  /* 新增特效的独立 RAF 循环：有东西在动就持续重绘，动完自动停，绝不影响主循环/判定 */
+  function fxActive(){
+    return (bursts&&bursts.length)||(sparks&&sparks.length)||Date.now()<snakeMood.until||
+      anyFlash();
+  }
+  function ensureFx(){
+    if(fxRAF)return;
+    fxRAF=requestAnimationFrame(fxTick);
+  }
+  function fxTick(){
+    fxRAF=null;
+    try{draw()}catch(e){}
+    if(fxActive())fxRAF=requestAnimationFrame(fxTick);
+  }
+  function spawnEatFx(gx,gy,ch,color){
+    try{
+      var W=GRID*CELL, M=CELL*0.36, S=(W-M*2)/GRID;
+      /* 弹字+粒子停留够久才能被孩子看清，320ms 在最快速度下基本一闪而过 */
+      var cx=M+gx*S+S/2, cy=M+gy*S+S/2, now=Date.now(),dur=560;
+      bursts.push({cx:cx,cy:cy,ch:ch,color:color||'#0f6e56',until:now+dur,dur:dur});
+      for(var k=0;k<6;k++){
+        var ang=Math.random()*6.2832, spd=0.35+Math.random()*0.35;
+        sparks.push({cx:cx,cy:cy,vx:Math.cos(ang)*spd,vy:Math.sin(ang)*spd,
+          color:color||'#0f6e56',until:now+560,dur:560});
+      }
+      ensureFx();
+    }catch(e){}
+  }
+  function setMood(type,ms){
+    try{ snakeMood={type:type,until:Date.now()+ms}; ensureFx(); }catch(e){}
+  }
+
+  /* ---------- 撒花 ---------- */
+  function celebrate(){
+    if(!ctx)return;
+    var colors=['#07c160','#378add','#f5a623','#e24b4a','#9b59b6','#1dd1a1'];
+    var W=GRID*CELL;
+    for(var i=0;i<70;i++){
+      confetti.push({
+        x:Math.random()*W, y:-10-Math.random()*W*0.3,
+        vx:(Math.random()-.5)*W*0.005, vy:W*0.004+Math.random()*W*0.007,
+        w:W*0.012+Math.random()*W*0.012, h:W*0.018+Math.random()*W*0.016,
+        rot:Math.random()*Math.PI, vr:(Math.random()-.5)*.25,
+        color:colors[Math.floor(Math.random()*colors.length)], life:1
+      });
+    }
+    if(!confettiRAF)confettiRAF=requestAnimationFrame(animateConfetti);
+  }
+  function animateConfetti(){
+    confettiRAF=null;
+    draw();
+    if(!confetti.length)return;
+    var W=GRID*CELL, alive=false;
+    for(var i=confetti.length-1;i>=0;i--){
+      var p=confetti[i];
+      p.x+=p.vx; p.y+=p.vy; p.vy+=W*0.00012; p.rot+=p.vr; p.life-=.006;
+      if(p.y>W+20||p.life<=0){confetti.splice(i,1);continue}
+      alive=true;
+      ctx.save();
+      ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+      ctx.globalAlpha=Math.max(.35,p.life);
+      ctx.fillStyle=p.color;
+      ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);
+      ctx.restore();
+    }
+    ctx.globalAlpha=1;
+    if(alive)confettiRAF=requestAnimationFrame(animateConfetti);
+  }
+
+  /* ---------- 流程 ---------- */
+  function newSession(){
+    clearTimers(); stopBgm();
+    lv=1; levelDone=0; score=0; lives=3; combo=0; hints=0; totalWords=0;
+    adaptFactor=1; distractDelta=0; consecPerfect=0; wordsSinceReview=0;
+    levelMistakes=0; hintsUsedInLevel=0; levelStartTs=Date.now();
+    spdIdx=clamp(spdIdx,0,2);
+    usedWords=[]; resetSnake();
+    /* v6.5 无限模式：初始 5 条命、棋盘 10×10，本局计数清零（下一词时 initInfiniteRun 再统一次） */
+    if(gameMode==='infinite'){ lives=5; GRID=10; layout(); infActive=false; infWords=0; infFails=0; infStreakBest=0; infUsed=[]; }
+    lastTs=0; acc=0; hintUntil=0;
+    confetti=[];
+    try{localStorage.removeItem(SAVE_KEY)}catch(e){}
+    state='MENU';
+    hideLayers();
+    nextWord();
+    updateHUD(); draw();
+    setStatus('在棋盘上滑动，或点下面的方向按钮');
+    showSheet(gameMode==='infinite'?'无限挑战':'单词贪吃蛇',
+      gameMode==='infinite'?'单词出现几秒就消失，记住拼写再吃\n吃错扣 1 条命、直接换下一个词；每 5 个词 +1 条命\n初始 5 条命，蛇越吃越长、棋盘越变越大':'按中文提示，让蛇按顺序吃到字母\n吃对一个就记进上面一格；没轮到的字母会红光提醒，不吃掉也不扣分','开始 ▶',startRound);
+  }
+  function startRound(){ showWordCard(); }
+  function showWordCard(){
+    state='WORD_CARD';
+    cancelAnimationFrame(raf); raf=null;
+    hideLayers();
+    $('wcWord').textContent=word||'';
+    $('wcMean').textContent=meaning||'';
+    $('wordcard').classList.add('show');
+    if(gameMode==='infinite'){
+      /* v6.5 无限模式：词卡闪现，时间一到自动开始；点「开始」可提前开始 */
+      flashTotal=flashMsFor(word, isReviewWord);
+      flashEnd=Date.now()+flashTotal;
+      $('wcFlash').style.display='block';
+      setStatus('记住这个词，马上消失！');
+      updateFlashText();
+      try{if(flashInt)clearInterval(flashInt)}catch(e){}
+      flashInt=setInterval(updateFlashText,100);
+      try{if(flashTimer)clearTimeout(flashTimer)}catch(e){}
+      flashTimer=setTimeout(function(){ if(state==='WORD_CARD')beginPlay() }, flashTotal);
+    }else{
+      $('wcFlash').style.display='none';
+      setStatus('看懂了这个词，点「开始」');
+    }
+    updateHUD();
+    speak(word||'');
+  }
+  function beginPlay(){
+    if(state!=='WORD_CARD')return;
+    /* v6.5: 闪现计时到此为止（点「开始」提前开始，或时间到自动开始） */
+    try{if(flashTimer){clearTimeout(flashTimer);flashTimer=null}}catch(e){}
+    try{if(flashInt){clearInterval(flashInt);flashInt=null}}catch(e){}
+    hideLayers();
+    state='PLAYING'; lastTs=0; acc=0; wordStart=Date.now();
+    if(gameMode==='timed')wordDeadline=Date.now()+45000;
+    setStatus('把字母都吃到格子里　可以先找 '+(word||'')[targetIdx]);
+    updateHUD(); draw(); save(); startAutosave(); startBgm();
+    raf=requestAnimationFrame(loop);
+  }
+  function pause(){
+    if(state!=='PLAYING')return;
+    state='PAUSED';
+    clearTimers(); stopBgm();
+    /* v6.5 无限模式：暂停卡不显示单词（否则闪现就白设计了），只留中文意思当题目 */
+    var _pl=document.querySelector('#pausecard .wc-label');
+    if(_pl)_pl.textContent=(gameMode==='infinite')?'已暂停':'已暂停 · 慢慢记这个单词';
+    $('pcWord').textContent=(gameMode==='infinite')?'':(word||'');
+    $('pcMean').textContent=meaning||'';
+    hideLayers();
+    $('pausecard').classList.add('show');
+    updateHUD(); setStatus('已暂停，记好了再点继续'); save();
+  }
+  function resume(){
+    if(state!=='PAUSED')return;
+    hideLayers();
+    state='PLAYING'; lastTs=0; acc=0;
+    if(gameMode==='timed'&&wordDeadline)wordDeadline=Date.now()+45000;
+    updateHUD(); setStatus('继续加油'); draw(); startAutosave(); startBgm();
+    raf=requestAnimationFrame(loop);
+  }
+  function retryLevel(){
+    /* 文案承诺过「已拼对的单词不会丢」，所以这里绝不能清 levelDone：
+       一清就等于「越玩越回不去」，在第 4 个词掉命的孩子永远过不了这一关。 */
+    lives=3; combo=0;
+    clearTimers(); stopBgm();
+    levelMistakes=0; hintsUsedInLevel=0; levelStartTs=Date.now();
+    resetSnake(); lastTs=0; acc=0;
+    hideLayers();
+    nextWord(); showWordCard(); save();
+  }
+  function failLevel(){
+    /* v6.5 无限模式：命用完 = 本局结束，出结算页（不进关卡失败流程） */
+    if(gameMode==='infinite'){ infRunOver(); return }
+    state='LEVEL_FAIL';
+    clearTimers(); stopBgm();
+    try{updateHUD()}catch(e){}
+    try{draw()}catch(e){}
+    try{
+      showSheet('这一关先喘口气','生命用完了，重来这一关继续练\n已拼对的单词不会丢','重来本关 ▶',retryLevel);
+    }catch(e){ retryLevel() }
+  }
+  function infRunOver(){
+    state='INF_OVER';
+    /* v6.5.1：这一局已经结束，存档必须删掉。
+       以前这里没删，而 loseLife 在 lives<=0 时直接 return（跳过了它末尾的 save），
+       于是重开页面还会弹「继续上次的挑战 · 命 0/5」，点继续又立刻再结算一次。 */
+    try{localStorage.removeItem(SAVE_KEY)}catch(e){}
+    clearTimers(); stopBgm();
+    infActive=false;
+    var best={words:0,score:0};
+    try{ best=JSON.parse(localStorage.getItem(INF_BEST_KEY)||'{"words":0,"score":0}'); }catch(e){}
+    var isBest=false;
+    if(infWords>best.words){best.words=infWords;best.score=score;isBest=true}
+    else if(infWords===best.words&&score>best.score){best.score=score;isBest=true}
+    try{localStorage.setItem(INF_BEST_KEY,JSON.stringify(best))}catch(e){}
+    var accu=(infWords+infFails)>0?Math.round(100*infWords/(infWords+infFails)):100;
+    try{updateHUD()}catch(e){}
+    try{draw()}catch(e){}
+    try{
+      showSheet('这一局结束了'+(isBest?'　新纪录！':''),
+        '一共拼对 '+infWords+' 个词　正确率 '+accu+'%\n最高连对 '+infStreakBest+' 个词　得分 '+score+
+        '\n历史最佳 '+best.words+' 个词　'+best.score+' 分',
+        '再来一局 ▶',startInfiniteRun);
+    }catch(e){ startInfiniteRun() }
+  }
+  /* v6.5.1：无限模式的截短，免命与扣命两条路径共用。
+     stepped=true 表示致命这一步已先 unshift 加了一格（吃错字母那格），
+     先去掉它再算截短，否则截短会被这一步抵消、等于没扣。 */
+  function trimInfiniteSnake(stepped){
+    var _len=snake.length-(stepped?1:0);
+    if(_len<3)_len=3;
+    var _cut=Math.floor(_len/4);
+    snake.length=Math.max(3,_len-_cut);
+    lastTs=0; acc=0;
+  }
+  /* stepped=true：致命这一步已先 unshift（吃错字母那格），截短时先去掉它 */
+  function loseLife(reason, stepped){
+    combo=0; wordMistakes++; levelMistakes++;
+    /* v6 零压力模式：不扣命、不进失败结算，只重置蛇身继续练 */
+    if(gameMode==='easy'){
+      setStatus(reason+'　零压力模式不扣命，继续练');
+      resetSnake(); updateHUD(); draw(); save(); return;
+    }
+    /* v6.5.1 手滑保护：本局前 INF_FREE_MISS 次吃错只换词——不扣命、不扣分，
+       但蛇身照旧截短四分之一（免的是命，不是代价）。第 INF_FREE_MISS+1 次起正常扣。
+       infFails 已在调用方 +1，所以这里直接比。 */
+    if(gameMode==='infinite'&&infFails<=INF_FREE_MISS){
+      trimInfiniteSnake(stepped);
+      var _freeLeft=Math.max(0,INF_FREE_MISS-infFails);
+      setStatus(reason+'　这次不扣命'+(_freeLeft>0?'（还有 '+_freeLeft+' 次保护）':'（保护用完了，下次就扣命）'));
+      updateHUD(); draw(); save();
+      return;
+    }
+    lives--; score=Math.max(0,score-10);
+    chime(false);
+    /* v6.5.1：这一笔（-1 命、-10 分）也得先落盘再进结算；
+       infRunOver 会立刻删档，所以这里存一下不影响结果，只是别让中途别的读取拿到旧值 */
+    if(lives<=0){updateHUD(); draw(); save(); failLevel(); return}
+    setStatus(reason+'　还剩 '+lives+' 条命');
+    /* v6.5 无限模式：死亡不回起点，只把蛇身截短四分之一（最短 3 格），位置不动，
+       长度是本模式真正的本钱；同时把主循环的计时清零，给孩子一个干净的反应节拍。
+       stepped=true 表示致命这一步已先 unshift 加了一格（吃错字母那格），
+       先把它去掉再算截短，否则截短会被这一步抵消、等于没扣 */
+    if(gameMode==='infinite'){
+      trimInfiniteSnake(stepped);
+    }else{
+      resetSnake();
+    }
+    updateHUD(); draw(); save();
+  }
+  function wordComplete(){
+    state='WORD_COMPLETE';
+    cancelAnimationFrame(raf); raf=null;
+    /* 结算的每一步都单独兜住：任何一处出岔子都不许把「结算」本身带倒，
+       否则就会停在「字母吃光了、弹窗没出来、进度不动」的死角。 */
+    var q=4,gained=0;
+    try{ q=quota(lv)||4 }catch(e){}
+    try{ (letters||[]).forEach(function(L){if(L.target)L.eaten=true}) }catch(e){}
+    /* 结算画面上把字母格全部点亮，孩子能看到整词被完整记录下来 */
+    try{ for(var wi=0;wi<(word||'').length;wi++)filled[wi]=true }catch(e){}
+    try{ nextSlot() }catch(e){}
+    try{
+      var usedSec=Math.round((Date.now()-(wordStart||Date.now()))/1000);
+      var bonus=Math.max(0,25-usedSec)*2;
+      gained=(word||'').length*10+bonus+combo*5;
+    }catch(e){}
+    score+=gained; levelDone++; totalWords++; combo=0;
+    /* v6.5.3：吃完一个词，蛇身一律 +1 格（四种模式都一样），且这格留到下一词。
+       原来只有无限模式加，还被 nextWord 的 resetSnake 当场抹掉，
+       于是「吃了单词蛇变长」永远只是错觉。 */
+    try{
+      var _tail=snake[snake.length-1];
+      if(_tail)snake.push({x:_tail.x,y:_tail.y});
+    }catch(e){}
+    /* v6.5 无限模式：每 5 个词 +1 条命（上限 5）；
+       每 10 个词瘦身 20%（+50 分）；棋盘随蛇身扩格 */
+    if(gameMode==='infinite'){
+      infWords++;
+      if(infWords%5===0){lives=Math.min(5,lives+1)}
+      if(infWords%10===0){
+        var _cut2=Math.floor(snake.length*0.2);
+        if(_cut2>0&&snake.length-_cut2>=3)snake.length=snake.length-_cut2;
+        score+=50;
+      }
+      try{maybeExpandGrid()}catch(e){}
+    }
+    /* v6: 图鉴/复习/自适应。慢词（>20 秒）进复习池；复习词通过后移出/降权；
+       本词零失误计连续，否则清零；连续 3 词零失误提速 10%（adaptFactor×0.9，下限对应 stepMs>=140）。 */
+    try{
+      var _secs=(Date.now()-(wordStart||Date.now()))/1000;
+      recordWordLearned(word,meaning);
+      if(isReviewWord)markReviewDone(word);
+      if(_secs>20)addReview(word,meaning,'slow');
+      /* v6.5.1：连对必须用独立计数器。consecPerfect 每满 3 就被清零（给提速用），
+         之前直接拿它算「最高连对」，连对到第 3 个词时它已经回到 0，
+         所以结算页的「最高连对」永远显示 2。 */
+      if(wordMistakes===0){
+        consecPerfect++;
+        if(gameMode==='infinite'){infStreak++; if(infStreak>infStreakBest)infStreakBest=infStreak}
+        if(consecPerfect>=3){adaptFactor=Math.max(0.7,adaptFactor*0.9); consecPerfect=0}
+      }else{
+        consecPerfect=0;
+        if(gameMode==='infinite')infStreak=0;
+      }
+    }catch(e){}
+    try{playSfx('arp')}catch(e){}
+    try{chime(true)}catch(e){}
+    try{celebrate()}catch(e){}
+    try{updateHUD()}catch(e){}
+    try{draw()}catch(e){}
+    try{save()}catch(e){}
+    if(gameMode==='infinite'){
+      /* 无限模式不中断：直接出下一个词（闪现词卡），分数与里程碑写进状态栏 */
+      var _ms='拼对了　'+word+'　+'+gained+' 分　已拼 '+infWords+' 个词';
+      if(infWords%5===0)_ms+='　生命 +1';
+      if(infWords%10===0)_ms+='　蛇身瘦身 +50 分';
+      setStatus(_ms);
+      nextRound();
+      return;
+    }
+    if(levelDone>=q){ levelUp(); return }
+    try{
+      showSheet('拼对了　'+word, meaning+'　+' + gained + ' 分\n本关 '+levelDone+' / '+q,'下一个 ▶',nextRound,null,null,true);
+    }catch(e){ nextRound() }
+  }
+  function nextRound(){
+    hideLayers();
+    nextWord();
+    showWordCard();
+  }
+  function levelUp(){
+    if(lv>=LEVELS.length){ win(); return }
+    try{recordLevelStars(lv)}catch(e){}
+    try{playSfx('levelup')}catch(e){}
+    lv++; levelDone=0;
+    levelMistakes=0; hintsUsedInLevel=0; levelStartTs=Date.now(); wordsSinceReview=0;
+    lives=Math.min(5,lives+1); /* v6.1: 升级不再加提示 */
+    try{chime(true)}catch(e){}
+    try{celebrate()}catch(e){}
+    try{updateHUD()}catch(e){}
+    try{draw()}catch(e){}
+    try{save()}catch(e){}
+    var L=LEVELS[lv-1]||{};
+    try{
+      showSheet('升到 Lv.'+lv+'　'+(L.name||''),
+        '解锁：'+(L.desc||'')+'\n生命 +1　提示 +1','继续 ▶',nextRound,null,null,true);
+    }catch(e){ nextRound() }
+  }
+  function win(){
+    state='WIN';
+    clearTimers(); stopBgm();
+    try{unlockBadge('all-clear')}catch(e){}
+    try{playSfx('win')}catch(e){}
+    try{localStorage.removeItem(SAVE_KEY)}catch(e){}
+    var best=0;
+    try{
+      best=parseInt(localStorage.getItem(BEST_KEY)||'0',10)||0;
+      if(score>best){best=score;localStorage.setItem(BEST_KEY,String(best))}
+    }catch(e){}
+    try{celebrate()}catch(e){}
+    try{chime(true)}catch(e){}
+    try{updateHUD()}catch(e){}
+    try{draw()}catch(e){}
+    try{
+      showSheet('通关啦','你走完了全部 '+LEVELS.length+' 级，一共拼对 '+totalWords+
+        ' 个单词\n得分 '+score+'　最高分 '+best,'再玩一遍 ▶',newSession,null,null,true);
+    }catch(e){}
+  }
+
+  /* ---------- 主循环 ---------- */
+  function loop(ts){
+    if(state!=='PLAYING')return;
+    /* v6 限时挑战：每词 45 秒，超时算掉 1 命并换词（零压力模式下无计时） */
+    if(gameMode==='timed'&&wordDeadline&&Date.now()>wordDeadline){
+      wordDeadline=0;
+      var _lv=lives;
+      loseLife('时间到了');
+      if(state==='PLAYING'&&lives>0){ nextWord(); showWordCard(); }
+      return;
+    }
+    if(gameMode==='timed')updateHUD();
+    raf=requestAnimationFrame(loop);
+    if(!lastTs){lastTs=ts;return}
+    var dt=ts-lastTs; lastTs=ts;
+    if(dt>250)dt=250;
+    acc+=dt;
+    var sp=stepMs();
+    if(acc>=sp){ acc=Math.min(acc-sp,sp); step() }
+  }
+  function step(){
+    if(state!=='PLAYING')return;
+    if(queue.length){
+      var nd=queue.shift();
+      if(!(nd.x===-dir.x&&nd.y===-dir.y)||snake.length===1)dir=nd;
+    }
+    var h=snake[0], nx=h.x+dir.x, ny=h.y+dir.y;
+    if(nx<0||ny<0||nx>=GRID||ny>=GRID){loseLife('撞墙了');return}
+    if(snake.slice(0,-1).some(function(s){return s.x===nx&&s.y===ny})){loseLife('撞到自己');return}
+    snake.unshift({x:nx,y:ny});
+    var found=null;
+    for(var i=0;i<letters.length;i++){
+      var L=letters[i];
+      if(!L.eaten&&L.x===nx&&L.y===ny){found=L;break}
+    }
+    if(found){
+      if(found.target&&found.ch===word[targetIdx]){
+        /* 正好是要吃的那一个 → 吃掉并立刻记进对应的字母格 */
+        found.eaten=true;
+        filled[targetIdx]=true;
+        combo++; score+=10+combo*5; playSfx('good');
+        setStatus('吃对了　'+found.ch+'　已记录 '+countFilled()+'/'+word.length);
+        try{
+          var thc=LEVEL_THEMES[clamp((lv|0)-1,0,LEVEL_THEMES.length-1)]||{d:'#0f6e56'};
+          /* 蛇头表情也同步拉长到 500ms，和弹字特效时长接近，眼睛看得到 */
+          spawnEatFx(nx,ny,found.ch,thc.d); setMood('happy',500);
+        }catch(e){}
+        /* v6.5 无限模式：吃字母不长身体（完成一个词才长一格），所以这里直接 pop 抵消；
+           普通模式沿用旧口径：长过 MAXLEN 才 pop */
+        if(gameMode==='infinite')snake.pop();
+        else if(snake.length>MAXLEN)snake.pop();
+        if(isDone()){ wordComplete(); return }
+        nextSlot();
+      }else if(found.target){
+        if(gameMode==='infinite'){
+          /* v6.5 无限模式：吃错直接换下一个词，不重开本词（节奏不断）；
+             错的词进复习池以后再出；扣 1 条命，蛇身截短（见 loseLife） */
+          try{addReview(word,meaning,'wrong')}catch(e){}
+          infFails++;
+          loseLife('先吃 '+word[targetIdx]+'　「'+found.ch+'」留着等下吃', true);
+          if(state!=='PLAYING')return;
+          setMood('sad',500);
+          nextWord(); showWordCard(); save();
+        }else{
+          /* v6.4: 顺序不对 = 吃错 = 死亡：本词进度清零、已吃的目标字母放回棋盘、
+             扣一条命（loseLife 的规则，零压力模式不扣命）、蛇回起点，从第一个字母重新吃。
+             扣命的计数只在 loseLife 里加一次，这里不再重复加。 */
+          var _wch=found.ch, _wti=word[targetIdx];
+          resetWordProgress();
+          loseLife('先吃 '+_wti+'　「'+_wch+'」留着等下吃');
+          if(state!=='PLAYING')return;
+          /* 死亡结算后，再把“错在哪”的提示画出来（红框 + 下一个字母闪动） */
+          found.wrongUntil=Date.now()+800;
+          /* 提示画在蛇头这一格的外圈：字母被蛇身挡住也看得见 */
+          wrongCell={x:found.x,y:found.y,until:Date.now()+800};
+          setMood('sad',500); setFlash();
+        }
+      }else{
+        found.eaten=true;
+        score=Math.max(0,score-15);
+        /* v6: 吃错干扰字母进复习池；一词内错>=3 次则下一词干扰字母-1 且减速 10%
+           （计数含本次失误；自适应调整在扣命前做，复用旧口径） */
+        try{addReview(word,meaning,'wrong')}catch(e){}
+        if(wordMistakes+1>=3){distractDelta=Math.max(-3,distractDelta-1); adaptFactor=Math.min(1.3,adaptFactor*1.1)}
+        if(gameMode==='infinite'){
+          /* v6.5 无限模式：吃错直接换下一个词，不重开本词；扣 1 条命 */
+          infFails++;
+          loseLife('吃错了　灰色的不是这个词的字母', true);
+          if(state!=='PLAYING')return;
+          setMood('sad',500);
+          nextWord(); showWordCard(); save();
+        }else{
+          /* v6.4: 吃到干扰字母 = 吃错 = 死亡：本词进度清零、已吃的目标字母放回棋盘、
+             扣一条命（loseLife 的规则，零压力模式不扣命）、蛇回起点，从第一个字母重新吃。
+             干扰字母本身吃掉消失，不再补字母；扣命的计数只在 loseLife 里加一次。 */
+          resetWordProgress();
+          loseLife('吃错了　灰色的不是这个词的字母');
+          if(state!=='PLAYING')return;
+          setMood('sad',500); setFlash();
+        }
+      }
+    }else snake.pop();
+    /* 兜底结算：不看计数器，直接看字母格是不是已经填满。 */
+    if(isDone()){ wordComplete(); return }
+    draw(); updateHUD();
+  }
+  function goDir(d){
+    if(state!=='PLAYING')return;
+    var last=queue.length?queue[queue.length-1]:dir;
+    if(d.x===-last.x&&d.y===-last.y&&snake.length>1)return;
+    if(queue.length<2)queue.push(d);
+  }
+  /* v6 点击棋盘转向：点相对蛇头的格子取主轴方向；忽略点蛇头/同格/反向。
+     滑动与方向键保留。点击事件在 pointerup/touchend 后 250ms 内忽略，避免一次轻点被处理两次。 */
+  var lastPointerEnd=0;
+  function cellToDir(gx,gy){
+    if(!snake||!snake.length)return null;
+    var dx=gx-snake[0].x, dy=gy-snake[0].y;
+    if(dx===0&&dy===0)return null;
+    var d=(Math.abs(dx)>=Math.abs(dy))?{x:(dx>0?1:-1),y:0}:{x:0,y:(dy>0?1:-1)};
+    if(d.x===-dir.x&&d.y===-dir.y&&snake.length>1)return null;
+    return d;
+  }
+  function clickCellToDir(clientX,clientY){
+    if(state!=='PLAYING')return false;
+    if(Date.now()-lastPointerEnd<250)return false;
+    try{
+      var r=canvas.getBoundingClientRect();
+      var W=GRID*CELL, M=CELL*0.36, S=(W-M*2)/GRID;
+      var px=(clientX-r.left)*(W/r.width), py=(clientY-r.top)*(W/r.height);
+      var gx=Math.floor((px-M)/S), gy=Math.floor((py-M)/S);
+      if(gx<0||gy<0||gx>=GRID||gy>=GRID)return false;
+      var d=cellToDir(gx,gy);
+      if(!d)return false;
+      goDir(d); return true;
+    }catch(e){return false}
+  }
+  /* ---------- 事件绑定（只保留触控 / 点击） ---------- */
+  var tsx=0,tsy=0,lastSwipe='',swiped=false;
+  function swipeTo(dx,dy){
+    var min=Math.max(14, boardPx*0.05);
+    if(Math.abs(dx)<min&&Math.abs(dy)<min)return false;
+    var d=Math.abs(dx)>Math.abs(dy)?(dx>0?'r':'l'):(dy>0?'d':'u');
+    if(d===lastSwipe)return false;
+    lastSwipe=d; swiped=true;
+    goDir(d==='r'?{x:1,y:0}:d==='l'?{x:-1,y:0}:d==='d'?{x:0,y:1}:{x:0,y:-1});
+    return true;
+  }
+  var wrap=$('boardwrap');
+  wrap.addEventListener('touchstart',function(e){
+    if(state!=='PLAYING')return;
+    var t=e.touches[0];
+    tsx=t.clientX; tsy=t.clientY; lastSwipe=''; swiped=false;
+  },{passive:true});
+  wrap.addEventListener('touchmove',function(e){
+    if(state!=='PLAYING')return;
+    e.preventDefault();
+    var t=e.touches[0];
+    if(swipeTo(t.clientX-tsx,t.clientY-tsy)){ tsx=t.clientX; tsy=t.clientY }
+  },{passive:false});
+  wrap.addEventListener('touchend',function(e){
+    lastPointerEnd=Date.now();
+    if(state!=='PLAYING')return;
+    if(swiped)return;
+    swipeTo(e.changedTouches[0].clientX-tsx,e.changedTouches[0].clientY-tsy);
+  },{passive:true});
+  /* 鼠标/触控笔拖动转向：触屏设备的 pointerType 是 'touch'，已经被上面的
+     touch 事件处理过，这里主动跳过，避免同一次操作被处理两次。
+     这是专门补给桌面网页浏览器用鼠标测试/体验用的 —— 之前只有 touch 事件，
+     鼠标拖动棋盘完全没反应，蛇只会一直按出生方向走到撞墙。 */
+  var psx=0,psy=0,pdown=false,pswiped=false,activePid=null;
+  wrap.addEventListener('pointerdown',function(e){
+    if(e.pointerType==='touch')return;
+    if(state!=='PLAYING')return;
+    pdown=true; activePid=e.pointerId; psx=e.clientX; psy=e.clientY; lastSwipe=''; pswiped=false;
+    try{wrap.setPointerCapture(e.pointerId)}catch(err){}
+  });
+  wrap.addEventListener('pointermove',function(e){
+    if(!pdown||e.pointerId!==activePid)return;
+    if(state!=='PLAYING')return;
+    if(swipeTo(e.clientX-psx,e.clientY-psy)){ psx=e.clientX; psy=e.clientY; pswiped=true }
+  });
+  function endPointerDrag(e){
+    if(!pdown||e.pointerId!==activePid)return;
+    pdown=false; lastPointerEnd=Date.now();
+    if(!pswiped&&state==='PLAYING')swipeTo(e.clientX-psx,e.clientY-psy);
+    activePid=null;
+  }
+  wrap.addEventListener('pointerup',endPointerDrag);
+  wrap.addEventListener('pointercancel',endPointerDrag);
+  /* v6 点击转向：鼠标点按 / 触屏轻点（无拖动）都走这里；滑动已在 touch/pointermove 处理 */
+  wrap.addEventListener('click',function(e){
+    if(clickCellToDir(e.clientX,e.clientY))pressBuzz(wrap);
+  });
+  document.querySelectorAll('.pad button').forEach(function(b){
+    b.addEventListener('click',function(){
+      pressBuzz(b); playSfx('click');
+      var d=b.getAttribute('data-dir');
+      goDir(d==='up'?{x:0,y:-1}:d==='down'?{x:0,y:1}:d==='left'?{x:-1,y:0}:{x:1,y:0});
+    });
+  });
+
+  /* ================= v6 设置 / 成就界面 ================= */
+  var achTab='book';
+  function syncSettingsUI(){
+    try{
+      $('setSfx').textContent=settings.sfx?'开':'关';
+      $('setSpeak').textContent=settings.speak?'开':'关';
+      $('setRate').textContent=SPEAK_RATE_NAMES[settings.rateIdx]||'标准 0.78';
+      $('setBgm').textContent=settings.bgm?'开':'关';
+      $('setMode').textContent=MODE_NAMES[gameMode]||'普通';
+      $('setBuzz').textContent=settings.buzz?'开':'关';
+    }catch(e){}
+  }
+  function openSettings(){
+    syncSettingsUI();
+    $('settingsLayer').classList.add('show');
+  }
+  function closeSettings(){
+    $('settingsLayer').classList.remove('show');
+    updateHUD(); draw();
+  }
+  function renderAch(){
+    var el=$('achContent'); if(!el)return;
+    $('tabBook').classList.toggle('on',achTab==='book');
+    $('tabBadge').classList.toggle('on',achTab==='badge');
+    $('tabParent').classList.toggle('on',achTab==='parent');
+    var h='';
+    if(achTab==='book'){
+      var keys=Object.keys(ach.words).sort();
+      h+='<div>已学会 <b>'+keys.length+'</b> 个词，点卡片重听发音。</div>';
+      if(!keys.length)h+='<div class="card2">还没有学会的词。拼对一个词，它就会出现在这里。</div>';
+      keys.forEach(function(en){
+        h+='<span class="wordchip" data-w="'+en+'">'+en+' <small>'+(ach.words[en].mean||'')+'</small></span>';
+      });
+    }else if(achTab==='badge'){
+      var got=Object.keys(ach.badges).length;
+      h+='<div>已获得 <b>'+got+' / '+BADGES.length+'</b> 枚徽章。</div>';
+      BADGES.forEach(function(b){
+        var on=!!ach.badges[b.id];
+        h+='<div class="card2'+(on?'':' locked')+'"><b>'+(on?'★ ':'☆ ')+b.name+'</b>　'+b.desc+(on?'　· 已获得':'')+'</div>';
+      });
+    }else{
+      var best=0; try{best=parseInt(localStorage.getItem(BEST_KEY)||'0',10)||0}catch(e){}
+      var days=Object.keys(ach.days).length;
+      h+='<div class="card2"><b>累计词汇量</b>　'+Object.keys(ach.words).length+' 个</div>';
+      h+='<div class="card2"><b>最高分</b>　'+best+'</div>';
+      h+='<div class="card2"><b>学习天数</b>　'+days+' 天（连续 '+ach.streak+' 天）</div>';
+      h+='<div class="card2"><b>总拼对词数</b>　'+ach.totalWords+' 个</div>';
+      h+='<div class="card2"><b>徽章</b>　'+Object.keys(ach.badges).length+' / '+BADGES.length+' 枚</div>';
+      var stars=0, n=0;
+      Object.keys(ach.stars).forEach(function(k){stars+=ach.stars[k]; n++});
+      h+='<div class="card2"><b>关卡星级</b>　'+(n?n+' 关共 '+stars+' 星':'暂无')+'</div>';
+      h+='<div class="card2"><b>复习池</b>　'+reviewList().length+' 个词待复习</div>';
+    }
+    el.innerHTML=h;
+    var chips=el.querySelectorAll?el.querySelectorAll('.wordchip'):[];
+    for(var i=0;i<chips.length;i++){
+      chips[i].addEventListener('click',function(){
+        var w=this.getAttribute('data-w'); unlockAudio(); speak(w||'');
+      });
+    }
+  }
+  function openAch(){
+    achTab='book'; renderAch();
+    $('achLayer').classList.add('show');
+  }
+  function closeAch(){
+    $('achLayer').classList.remove('show');
+  }
+  $('settingsBtn').addEventListener('click',function(){pressBuzz(this); playSfx('click'); openSettings()});
+  $('achBtn').addEventListener('click',function(){pressBuzz(this); playSfx('click'); openAch()});
+  $('settingsClose').addEventListener('click',function(){pressBuzz(this); closeSettings()});
+  $('achClose').addEventListener('click',function(){pressBuzz(this); closeAch()});
+  $('tabBook').addEventListener('click',function(){achTab='book'; renderAch()});
+  $('tabBadge').addEventListener('click',function(){achTab='badge'; renderAch()});
+  $('tabParent').addEventListener('click',function(){achTab='parent'; renderAch()});
+  $('setSfx').addEventListener('click',function(){settings.sfx=!settings.sfx; saveSettings(); syncSettingsUI(); pressBuzz(this); if(settings.sfx)playSfx('click')});
+  $('setSpeak').addEventListener('click',function(){settings.speak=!settings.speak; saveSettings(); syncSettingsUI(); pressBuzz(this)});
+  $('setRate').addEventListener('click',function(){settings.rateIdx=(settings.rateIdx+1)%3; saveSettings(); syncSettingsUI(); pressBuzz(this); unlockAudio(); speak('apple')});
+  $('setBgm').addEventListener('click',function(){
+    settings.bgm=!settings.bgm; saveSettings(); syncSettingsUI(); pressBuzz(this);
+    if(settings.bgm){ if(state==='PLAYING')startBgm(); } else stopBgm();
+  });
+  $('setMode').addEventListener('click',function(){
+    var _prev=gameMode;
+    gameMode=(gameMode==='normal')?'easy':(gameMode==='easy'?'timed':(gameMode==='timed'?'infinite':'normal'));
+    saveMode();
+    /* v6.5.1：切模式必须把上一种模式的痕迹清干净，否则存档会串味——
+       以前只改了 gameMode 这个字符串：
+       ① 无限→普通：infActive 仍是 true，snapshot 照样把 grid(可能 16/24) 写进去，
+          普通模式恢复后棋盘被撑大、格子变小；
+       ② 普通→无限：initInfiniteRun 把棋盘打回 10×10，却不复位蛇身，
+          普通模式那条长蛇会被带进新一局。 */
+    if(_prev==='infinite'&&gameMode!=='infinite'){
+      infActive=false; infWords=0; infFails=0; infStreakBest=0; infStreak=0; infUsed=[];
+      GRID=10; layout();
+    }
+    if(gameMode==='infinite'&&_prev!=='infinite'){
+      resetSnake(); lastTs=0; acc=0;
+    }
+    try{save()}catch(e){}
+    syncSettingsUI(); pressBuzz(this); updateHUD();
+    setStatus('模式：'+MODE_NAMES[gameMode]+'，下一词生效');
+  });
+  $('setBuzz').addEventListener('click',function(){settings.buzz=!settings.buzz; saveSettings(); syncSettingsUI(); pressBuzz(this)});
+
+  $('pauseBtn').addEventListener('click',function(){
+    if(state==='PLAYING')pause();
+    else if(state==='PAUSED')resume();
+    else if(state==='MENU')startRound();
+    else if(state==='WORD_CARD')beginPlay();
+  });
+  $('pcGo').addEventListener('click',resume);
+  $('wcGo').addEventListener('click',beginPlay);
+  $('pcSpeak').addEventListener('click',function(){unlockAudio();speak(word||'')});
+  $('wcSpeak').addEventListener('click',function(){unlockAudio();speak(word||'')});
+  $('speedBtn').addEventListener('click',function(){
+    pressBuzz(this); playSfx('click');
+    spdIdx=(spdIdx+1)%3;
+    acc=0;
+    setStatus('速度：'+SPD[spdIdx].k);
+    updateHUD(); save();
+  });
+
+  document.addEventListener('touchstart',unlockAudio,{passive:true});
+  document.addEventListener('click',unlockAudio);
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){ stopBgm(); if(state==='PLAYING')pause(); save() }
+    else if(settings.bgm&&state==='PLAYING'){ startBgm() }
+  });
+  window.addEventListener('pagehide',save);
+  window.addEventListener('resize',function(){
+    layout(); draw();
+  });
+  window.addEventListener('orientationchange',function(){
+    if(orientTimer)clearTimeout(orientTimer);
+    orientTimer=setTimeout(function(){ orientTimer=null; layout(); draw() },220);
+  });
+  startAutosave();
+
+  /* ---------- 启动 ---------- */
+  layout();
+  if(/debug/.test(location.search)){
+    window.WordSnake={
+      get:function(){return{state:state,lv:lv,levelDone:levelDone,quota:quota(lv),
+        score:score,lives:lives,hints:hints,totalWords:totalWords,
+        word:word,meaning:meaning,targetIdx:targetIdx,letters:(letters||[]).length,
+        filled:(filled||[]).slice(),used:(usedWords||[]).length,spd:spdIdx,
+        mode:gameMode,settings:{sfx:settings.sfx,speak:settings.speak,rateIdx:settings.rateIdx,bgm:settings.bgm,buzz:settings.buzz},
+        ach:{words:Object.keys(ach.words),badges:Object.keys(ach.badges),stars:ach.stars,days:ach.days,streak:ach.streak,totalWords:ach.totalWords},
+        review:reviewList(),adaptFactor:adaptFactor,distractDelta:distractDelta,
+        wordMistakes:wordMistakes,consecPerfect:consecPerfect,levelMistakes:levelMistakes,
+        flash:flashInfo(),
+        inf:{words:infWords,fails:infFails,streakBest:infStreakBest,active:infActive,grid:GRID},
+        timers:{hint:!!hintTimer,autosave:!!autosaveTimer,bgm:!!bgmTimer,raf:!!raf,fx:!!fxRAF,confetti:!!confettiRAF},
+        theme:themeOf(lv),isReviewWord:isReviewWord}},
+      boardPx:function(){return boardPx}, cell:function(){return CELL}, wide:function(){return wide},
+      start:startRound, begin:beginPlay, pause:pause, resume:resume,
+      complete:wordComplete, next:nextRound, step:step, loop:loop, goDir:goDir,
+      save:save, load:load, reset:newSession,
+      cellToDir:cellToDir, clickCell:clickCellToDir, computeStars:computeStars,
+      addReview:addReview, markReviewDone:markReviewDone, recordWordLearned:recordWordLearned,
+      unlockBadge:unlockBadge, recordLevelStars:recordLevelStars,
+      clearTimers:clearTimers, startBgm:startBgm, stopBgm:stopBgm,
+      openAch:openAch, openSettings:openSettings, closeAch:closeAch, closeSettings:closeSettings,
+      setMode:function(m){gameMode=m; saveMode(); updateHUD(); return gameMode},
+      setSettings:function(o){for(var k in o){if(k in settings)settings[k]=o[k]} saveSettings(); return settings},
+      setFlash:setFlash, themeOf:themeOf, layout:layout,
+      inspect:function(){return{snake:snake.map(function(p){return{x:p.x,y:p.y}}),
+        dir:{x:dir.x,y:dir.y},word:word,targetIdx:targetIdx,grid:GRID,filled:(filled||[]).slice(),
+        letters:letters.map(function(L){return{x:L.x,y:L.y,ch:L.ch,target:L.target,eaten:L.eaten,idx:L.idx,flashUntil:L.flashUntil||0}})}}
+    };
+  }
+  (function boot(){
+    var o=load();
+    if(o&&restore(o)){
+      /* 存档停在「词刚吃完」的瞬间：只换词，关卡进度与分数照旧 */
+      if(pendingNewWord){ pendingNewWord=false; nextWord() }
+      state='PAUSED';
+      updateHUD(); draw();
+      var q=quota(lv);
+      if(gameMode==='infinite'){
+        showSheet('继续上次的挑战',
+          '无限挑战 · 已拼 '+infWords+' 个词　得分 '+score+'\n命 '+lives+' / 5　棋盘 '+GRID+'×'+GRID,
+          '继续 ▶',resume,'重新开始 ▶',newSession);
+      }else{
+        showSheet('继续上次的进度',
+          'Lv.'+lv+'　'+(LEVELS[lv-1]||{}).name+'\n本关 '+Math.min(levelDone,q)+' / '+q+' 词　得分 '+score,
+          '继续 ▶',resume,'重新开始 ▶',newSession);
+      }
+      return;
+    }
+    newSession();
+  })();
+})();
+</script>
+</body>
+</html>
